@@ -1,234 +1,99 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { getClientUser } from '@/lib/auth'
-import { ArrowLeft, Check, CheckCircle2, Save } from 'lucide-react'
+import { uploadImage } from '@/lib/upload-image'
+import type { VendorProfile } from '@/lib/local-store'
 
-const PRODUCT_CATEGORIES = [
-  'Thrift', 'Food', 'Handmade', 'Accessories',
-  'Plants', 'Art', 'Vintage', 'Other'
+const categories = ['Thrift', 'Food', 'Handmade', 'Accessories', 'Plants', 'Art', 'Vintage', 'Other']
+const emptyProfile = { shopName: '', shortIntro: '', description: '', products: '', productType: '', city: '', address: '', contactName: '', contactPhone: '', imageUrl: '', boothImage: '', productImages: [] as string[], instagram: '', facebook: '', website: '', socialLinks: '' }
+type TextField = Exclude<keyof typeof emptyProfile, 'productImages'>
+const fields: { key: TextField; label: string; hint?: string; multiline?: boolean; type?: string }[] = [
+  { key: 'shopName', label: 'Shop name' },
+  { key: 'shortIntro', label: 'Short introduction', hint: 'One sentence about your shop' },
+  { key: 'description', label: 'About your business', multiline: true },
+  { key: 'products', label: 'Products you sell', hint: 'For example: vintage denim, earrings, and tote bags', multiline: true },
+  { key: 'city', label: 'City or area', hint: 'Shown publicly; do not enter a home address' },
+  { key: 'contactName', label: 'Contact person' },
+  { key: 'contactPhone', label: 'Mobile number', type: 'tel' },
+  { key: 'instagram', label: 'Instagram URL', type: 'url' },
+  { key: 'facebook', label: 'Facebook URL', type: 'url' },
+  { key: 'website', label: 'Website URL', type: 'url' },
 ]
 
 export default function VendorProfilePage() {
   const router = useRouter()
-  const [saved, setSaved] = useState(false)
+  const [userId, setUserId] = useState('')
+  const [form, setForm] = useState(emptyProfile)
+  const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [form, setForm] = useState({
-    description: '',
-    productType: '',
-    address: '',
-    socialLinks: '',
-    imageUrl: ''
-  })
-  const [selectedTags, setSelectedTags] = useState<string[]>([])
+  const [uploading, setUploading] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [returnTo, setReturnTo] = useState('')
 
   useEffect(() => {
-    getClientUser().then(user => {
-      if (!user) { router.push('/login'); return }
-      const userId = user.userId
-
-      fetch(`/api/vendor-profile?userId=${userId}`)
-      .then(res => res.json())
-      .then(res => {
-        if (res.data) {
-          setForm({
-            description: res.data.description || '',
-            productType: res.data.productType || '',
-            address: res.data.address || '',
-            socialLinks: res.data.socialLinks || '',
-            imageUrl: res.data.imageUrl || ''
-          })
-          if (res.data.productType) {
-            setSelectedTags(res.data.productType.split(',').map((t: string) => t.trim()).filter(Boolean))
-          }
-        }
-      })
-    })
+    getClientUser().then(async user => {
+      const next = new URLSearchParams(window.location.search).get('next')
+      if (next?.startsWith('/events/')) setReturnTo(next)
+      if (!user || user.role !== 'VENDOR') { router.push('/login'); return }
+      setUserId(user.userId)
+      const res = await fetch(`/api/vendor-profile?userId=${user.userId}`)
+      if (!res.ok) throw new Error(await res.text())
+      const profile = (await res.json()).data as VendorProfile | null
+      if (profile) setForm({ ...emptyProfile, ...profile, productImages: profile.productImages || [] })
+    }).catch(err => setError(err.message)).finally(() => setLoading(false))
   }, [router])
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    setForm({ ...form, [e.target.name]: e.target.value })
+  const update = (key: TextField, value: string) => setForm(previous => ({ ...previous, [key]: value }))
+
+  async function addImages(files: FileList | null, kind: 'imageUrl' | 'boothImage' | 'productImages') {
+    if (!files?.length) return
+    if (kind === 'productImages' && form.productImages.length + files.length > 5) { setError('Add up to five product photos'); return }
+    setUploading(true)
+    setError('')
+    try {
+      const urls = await Promise.all(Array.from(files).map(uploadImage))
+      setForm(previous => kind === 'productImages' ? { ...previous, productImages: [...previous.productImages, ...urls] } : { ...previous, [kind]: urls[0] })
+    } catch (err) { setError((err as Error).message) }
+    finally { setUploading(false) }
   }
 
-  const toggleTag = (tag: string) => {
-    setSelectedTags(prev => {
-      const isSelected = prev.includes(tag)
-      const newTags = isSelected ? prev.filter(t => t !== tag) : [...prev, tag]
-      setForm({ ...form, productType: newTags.join(', ') })
-      return newTags
-    })
-  }
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  async function save(event: React.FormEvent) {
+    event.preventDefault()
     setSaving(true)
-    const user = await getClientUser()
-    if (!user) return
-
-    const res = await fetch('/api/vendor-profile', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId: user.userId, ...form })
-    })
-
-    setSaving(false)
-    if (res.ok) {
-      setSaved(true)
-      setTimeout(() => setSaved(false), 3000)
-    } else {
-      alert('Failed to save profile')
-    }
+    setError('')
+    setMessage('')
+    try {
+      const res = await fetch('/api/vendor-profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) })
+      if (!res.ok) throw new Error(await res.text())
+      setMessage('Profile saved')
+    } catch (err) { setError((err as Error).message) }
+    finally { setSaving(false) }
   }
 
-  return (
-    <div style={{ background: 'var(--background)', minHeight: '100dvh', paddingBottom: '40px', color: 'var(--foreground)' }}>
-      {/* ── HEADER ── */}
-      <div style={{
-        background: 'var(--ph-black)',
-        padding: '24px 16px 20px',
-        borderBottom: '2.5px solid var(--ph-black)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between'
-      }}>
-        <h1 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.5rem', color: 'var(--ph-white)', margin: 0 }}>
-          My Vendor Profile
-        </h1>
-        <button onClick={() => router.back()} className="ph-btn ph-btn-ghost" style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
-          <ArrowLeft size={14} /> Back
-        </button>
-      </div>
-
-      <div style={{ padding: '24px 16px', maxWidth: '600px', margin: '0 auto' }}>
-        <form onSubmit={handleSubmit} className="ph-card" style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '20px', background: 'var(--surface)' }}>
-
-          {/* Image preview */}
-          {form.imageUrl && (
-            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '8px' }}>
-              <img
-                src={form.imageUrl}
-                alt="Vendor"
-                style={{ width: '128px', height: '128px', borderRadius: '50%', objectFit: 'cover', border: '4px solid var(--border-color)' }}
-                onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
-              />
-            </div>
-          )}
-
-          <div>
-            <label className="ph-label">Profile Image URL</label>
-            <input
-              type="url"
-              name="imageUrl"
-              value={form.imageUrl}
-              onChange={handleChange}
-              placeholder="https://..."
-              className="ph-input"
-            />
-            <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '6px' }}>Paste a direct link to your photo or logo</p>
-          </div>
-
-          <div>
-            <label className="ph-label">About Your Business</label>
-            <textarea
-              name="description"
-              value={form.description}
-              onChange={handleChange}
-              rows={3}
-              placeholder="Tell organizers about your business..."
-              className="ph-input"
-              style={{ resize: 'vertical' }}
-            />
-          </div>
-
-          <div>
-            <label className="ph-label" style={{ marginBottom: '8px', display: 'block' }}>Product Categories</label>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-              {PRODUCT_CATEGORIES.map(tag => {
-                const isSelected = selectedTags.includes(tag)
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => toggleTag(tag)}
-                    style={{
-                      background: isSelected ? 'var(--ph-lavender)' : 'var(--surface-alt)',
-                      color: isSelected ? 'var(--ph-black)' : 'var(--foreground)',
-                      border: isSelected ? '2px solid var(--ph-black)' : '1.5px solid var(--border-color)',
-                      borderRadius: '8px',
-                      padding: '8px 12px',
-                      fontSize: '0.85rem',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      transition: 'all 0.1s'
-                    }}
-                  >
-                    {isSelected && <Check size={14} strokeWidth={3} />}
-                    {tag}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          <div>
-            <label className="ph-label">Business Address</label>
-            <input
-              type="text"
-              name="address"
-              value={form.address}
-              onChange={handleChange}
-              placeholder="e.g. Angeles City, Pampanga"
-              className="ph-input"
-            />
-          </div>
-
-          <div>
-            <label className="ph-label">Social Media Links</label>
-            <textarea
-              name="socialLinks"
-              value={form.socialLinks}
-              onChange={handleChange}
-              rows={2}
-              placeholder="Instagram: https://instagram.com/myshop&#10;Facebook: https://facebook.com/myshop"
-              className="ph-input"
-              style={{ resize: 'vertical' }}
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={saving}
-            className="ph-btn ph-btn-primary"
-            style={{ width: '100%', fontSize: '1rem', padding: '14px', marginTop: '8px', display: 'flex', justifyContent: 'center', gap: '8px', opacity: saving ? 0.7 : 1 }}
-          >
-            <Save size={18} />
-            {saving ? 'Saving...' : 'Save Profile'}
-          </button>
-
-          {saved && (
-            <div style={{
-              background: 'var(--ph-green)',
-              color: 'var(--ph-black)',
-              padding: '12px',
-              borderRadius: '8px',
-              border: '2px solid var(--ph-black)',
-              textAlign: 'center',
-              fontWeight: 700,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-              marginTop: '4px'
-            }}>
-              <CheckCircle2 size={16} /> Profile saved successfully!
-            </div>
-          )}
-        </form>
-      </div>
+  if (loading) return <p className="mx-auto max-w-3xl p-6">Loading profile...</p>
+  return <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:py-10">
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      <div><h1 className="text-2xl font-bold">Vendor profile</h1><p className="text-sm text-[var(--text-muted)]">Show organizers what you sell and how to reach you.</p></div>
+      <div className="flex gap-2">{userId && <Link href={`/vendors/${userId}`} className="ph-btn ph-btn-ghost">Preview public profile</Link>}<Link href="/dashboard/vendor" className="ph-btn ph-btn-ghost">Back</Link></div>
     </div>
-  )
+    <form onSubmit={save} className="ph-card space-y-6 p-4 sm:p-6">
+      {error && <p role="alert" className="text-[var(--ph-magenta-text)]">{error}</p>}{message && <p role="status" className="text-[var(--feedback-success)]">{message}{returnTo && <> · <Link href={returnTo} className="underline">Return to event</Link></>}</p>}
+      {fields.slice(0, 4).map(field => <div key={field.key}><label htmlFor={field.key} className="ph-label">{field.label}</label>{field.multiline ? <textarea id={field.key} className="ph-input" rows={3} value={form[field.key]} onChange={e => update(field.key, e.target.value)} placeholder={field.hint} /> : <input id={field.key} className="ph-input" required={field.key === 'shopName'} value={form[field.key]} onChange={e => update(field.key, e.target.value)} placeholder={field.hint} />}</div>)}
+      <div><label className="ph-label">Product categories</label><div className="mt-2 flex flex-wrap gap-2">{categories.map(category => {
+        const selected = form.productType.split(',').map(item => item.trim()).includes(category)
+        return <button key={category} type="button" aria-pressed={selected} className={`rounded-lg border px-3 py-2 text-sm font-semibold ${selected ? 'border-[var(--ph-ink)] bg-[var(--category-selected)] text-[var(--ph-ink)]' : 'border-[var(--border-color-soft)] bg-[var(--surface-alt)]'}`} onClick={() => setForm(previous => ({ ...previous, productType: selected ? previous.productType.split(',').map(item => item.trim()).filter(item => item !== category).join(', ') : [...previous.productType.split(',').map(item => item.trim()).filter(Boolean), category].join(', ') }))}>{category}</button>
+      })}</div></div>
+      {fields.slice(4, 7).map(field => <div key={field.key}><label htmlFor={field.key} className="ph-label">{field.label}</label><input id={field.key} type={field.type || 'text'} className="ph-input" value={form[field.key]} onChange={e => update(field.key, e.target.value)} placeholder={field.hint} /></div>)}
+      <p className="text-xs text-[var(--text-muted)]">Contact details are shared only with organizers of events you apply to.</p>
+      <div><label htmlFor="logo" className="ph-label">Shop logo or photo</label><input id="logo" type="file" accept="image/png,image/jpeg,image/webp" className="ph-input" onChange={e => addImages(e.target.files, 'imageUrl')} />{form.imageUrl && <img src={form.imageUrl} alt="Shop logo preview" className="mt-2 h-24 w-24 rounded-lg object-cover" />}</div>
+      <div><label htmlFor="productPhotos" className="ph-label">Product photos (up to five)</label><input id="productPhotos" type="file" multiple accept="image/png,image/jpeg,image/webp" className="ph-input" onChange={e => { addImages(e.target.files, 'productImages'); e.target.value = '' }} /><div className="mt-2 flex flex-wrap gap-2">{form.productImages.map(url => <div key={url} className="relative"><img src={url} alt="Product preview" className="h-24 w-24 rounded-lg object-cover" /><button type="button" onClick={() => setForm(previous => ({ ...previous, productImages: previous.productImages.filter(item => item !== url) }))} className="absolute right-0 top-0 rounded px-1 text-xs" aria-label="Remove product photo">Remove</button></div>)}</div></div>
+      <div><label htmlFor="boothPhoto" className="ph-label">Previous booth photo (optional)</label><input id="boothPhoto" type="file" accept="image/png,image/jpeg,image/webp" className="ph-input" onChange={e => addImages(e.target.files, 'boothImage')} />{form.boothImage && <div className="mt-2"><img src={form.boothImage} alt="Booth preview" className="h-32 max-w-full rounded-lg object-cover" /><button type="button" onClick={() => update('boothImage', '')} className="ml-3 text-sm underline">Remove</button></div>}</div>
+      {fields.slice(7).map(field => <div key={field.key}><label htmlFor={field.key} className="ph-label">{field.label}</label><input id={field.key} type={field.type || 'text'} className="ph-input" value={form[field.key]} onChange={e => update(field.key, e.target.value)} /></div>)}
+      <button type="submit" disabled={saving || uploading} className="ph-btn ph-btn-primary w-full justify-center">{saving ? 'Saving...' : uploading ? 'Uploading photos...' : 'Save profile'}</button>
+    </form>
+  </div>
 }

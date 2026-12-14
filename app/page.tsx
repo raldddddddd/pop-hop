@@ -10,11 +10,8 @@ import {
   Megaphone,
   MessageCircle,
   BarChart2,
-  HelpCircle,
-  FileText,
   Mail,
   ExternalLink,
-  ArrowRight,
   LogIn,
   Sparkles,
 } from 'lucide-react'
@@ -24,16 +21,16 @@ function AlienBug({ size = 80 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
       <line x1="22" y1="18" x2="16" y2="8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-      <circle cx="15" cy="7" r="3" fill="#FF6B2C" stroke="currentColor" strokeWidth="2" />
+      <circle cx="15" cy="7" r="3" fill="var(--ph-orange)" stroke="currentColor" strokeWidth="2" />
       <line x1="42" y1="18" x2="48" y2="8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-      <circle cx="49" cy="7" r="3" fill="#FF6B2C" stroke="currentColor" strokeWidth="2" />
-      <ellipse cx="32" cy="38" rx="20" ry="18" fill="#FF6B2C" stroke="currentColor" strokeWidth="3" />
-      <ellipse cx="23" cy="33" rx="6" ry="8" fill="white" stroke="currentColor" strokeWidth="2.5" />
-      <ellipse cx="41" cy="33" rx="6" ry="8" fill="white" stroke="currentColor" strokeWidth="2.5" />
+      <circle cx="49" cy="7" r="3" fill="var(--ph-orange)" stroke="currentColor" strokeWidth="2" />
+      <ellipse cx="32" cy="38" rx="20" ry="18" fill="var(--ph-orange)" stroke="currentColor" strokeWidth="3" />
+      <ellipse cx="23" cy="33" rx="6" ry="8" fill="var(--on-magenta)" stroke="currentColor" strokeWidth="2.5" />
+      <ellipse cx="41" cy="33" rx="6" ry="8" fill="var(--on-magenta)" stroke="currentColor" strokeWidth="2.5" />
       <circle cx="23" cy="34" r="3" fill="currentColor" />
       <circle cx="41" cy="34" r="3" fill="currentColor" />
-      <circle cx="25" cy="31" r="1.5" fill="white" />
-      <circle cx="43" cy="31" r="1.5" fill="white" />
+      <circle cx="25" cy="31" r="1.5" fill="var(--on-magenta)" />
+      <circle cx="43" cy="31" r="1.5" fill="var(--on-magenta)" />
       <line x1="14" y1="44" x2="6" y2="52" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
       <line x1="14" y1="50" x2="6" y2="58" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
       <line x1="50" y1="44" x2="58" y2="52" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
@@ -53,30 +50,13 @@ const FEATURES = [
   { icon: BarChart2,    label: 'Organizer Analytics' },
 ]
 
-const FOOTER_LINKS = {
-  explore: [
-    { label: 'Join as Vendor',    href: '/register?role=VENDOR',    icon: ShoppingBag },
-    { label: 'Join as Organizer', href: '/register?role=ORGANIZER', icon: CalendarRange },
-    { label: 'Sign In',           href: '/login',                   icon: LogIn },
-  ],
-  platform: [
-    { label: 'How It Works', href: '/how-it-works', icon: HelpCircle },
-    { label: 'FAQ',          href: '/faq',           icon: FileText },
-    { label: 'Terms of Use', href: '/terms',         icon: FileText },
-  ],
-  contact: [
-    { label: 'Email Support',   href: 'mailto:support@pophop.ph',                         icon: Mail },
-    { label: 'Report an Issue', href: 'https://github.com/raldddddddddd/pop-hop/issues',  icon: ExternalLink },
-  ],
-}
-
 export default function HomePage() {
   return (
     <div style={{ background: 'var(--background)', minHeight: '100dvh', overflowX: 'hidden', color: 'var(--foreground)' }}>
 
       {/* ── MARQUEE TICKER ── */}
       <div style={{
-        background: 'var(--ph-black)',
+        background: 'var(--ph-dark-panel)',
         borderBottom: '2px solid var(--ph-black)',
         overflow: 'hidden',
         padding: '8px 0',
@@ -122,7 +102,7 @@ export default function HomePage() {
           margin: '0 0 16px',
         }}>
           POP<br />
-          <span style={{ color: 'var(--ph-magenta)' }}>HOP!</span>
+          <span style={{ color: 'var(--ph-magenta-text)' }}>HOP!</span>
         </h1>
 
         <p style={{
@@ -178,14 +158,14 @@ export default function HomePage() {
             }}>
               <div>
                 <span className="ph-badge ph-badge-yellow" style={{ marginBottom: '10px' }}>Organizer</span>
-                <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.6rem', color: 'white', margin: '8px 0 6px' }}>
+                <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.6rem', color: 'var(--on-magenta)', margin: '8px 0 6px' }}>
                   I RUN THE<br />MARKET
                 </h2>
-                <p style={{ color: 'rgba(255,255,255,0.8)', fontSize: '0.85rem', fontWeight: 500 }}>
+                <p style={{ color: 'var(--on-magenta)', fontSize: '0.85rem', fontWeight: 500 }}>
                   Create events · Manage booths · Verify payments
                 </p>
               </div>
-              <div style={{ color: 'white', opacity: 0.9, flexShrink: 0, marginLeft: '16px' }}>
+              <div style={{ color: 'var(--on-magenta)', opacity: 0.9, flexShrink: 0, marginLeft: '16px' }}>
                 <CalendarRange size={48} strokeWidth={1.5} />
               </div>
             </div>
@@ -221,7 +201,7 @@ export default function HomePage() {
 
       {/* ── FEATURES STRIP ── */}
       <section id="how-it-works" style={{
-        background: 'var(--ph-black)',
+        background: 'var(--ph-dark-panel)',
         padding: '32px 16px',
       }}>
         <p style={{
@@ -240,8 +220,8 @@ export default function HomePage() {
             const Icon = f.icon
             return (
               <div key={f.label} style={{
-                background: 'rgba(255,255,255,0.07)',
-                border: '1.5px solid rgba(255,255,255,0.12)',
+                background: 'rgba(216,213,203,0.07)',
+                border: '1.5px solid rgba(216,213,203,0.12)',
                 borderRadius: '12px',
                 padding: '16px',
                 display: 'flex',
@@ -249,7 +229,7 @@ export default function HomePage() {
                 gap: '8px',
               }}>
                 <Icon size={24} color="var(--ph-yellow)" strokeWidth={1.8} />
-                <span style={{ fontWeight: 600, fontSize: '0.85rem', color: '#FAFAF5' }}>{f.label}</span>
+                <span style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--on-dark-panel)' }}>{f.label}</span>
               </div>
             )
           })}
@@ -286,7 +266,7 @@ export default function HomePage() {
             Email Support
           </a>
           <a
-            href="https://github.com/raldddddddddd/pop-hop/issues"
+            href="https://github.com/raldddddddd/pop-hop/issues"
             target="_blank"
             rel="noopener noreferrer"
             className="ph-btn ph-btn-ghost"

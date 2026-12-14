@@ -1,15 +1,17 @@
 'use client'
 
-import { useEffect, useState, useRef } from 'react'
+import { useCallback, useEffect, useState, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { getClientUser } from '@/lib/auth'
+import type { MessageView } from '@/lib/client-types'
 
 export default function ChatPage() {
   const { eventId, otherUserId } = useParams()
   const router = useRouter()
-  const [messages, setMessages] = useState<any[]>([])
+  const [messages, setMessages] = useState<MessageView[]>([])
   const [content, setContent] = useState('')
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
+  const [actionError, setActionError] = useState('')
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -18,26 +20,30 @@ export default function ChatPage() {
     })
   }, [])
 
-  const fetchMessages = async () => {
+  const fetchMessages = useCallback(async () => {
     if (!currentUserId || !eventId || !otherUserId) return
     try {
       const res = await fetch(`/api/messages/${eventId}/${otherUserId}?currentUserId=${currentUserId}`)
+      if (!res.ok) throw new Error(await res.text())
       const data = await res.json()
       if (data.data) {
         setMessages(data.data)
+        if (data.data.some((message: { receiverId: string; read: boolean }) => message.receiverId === currentUserId && !message.read)) {
+          await fetch(`/api/messages/${eventId}/${otherUserId}`, { method: 'PATCH' })
+          window.dispatchEvent(new Event('ph-auth-change'))
+        }
       }
     } catch (err) {
-      console.error(err)
+      setActionError(err instanceof Error ? err.message : 'Could not load messages')
     }
-  }
+  }, [currentUserId, eventId, otherUserId])
 
   // Initial fetch and polling
   useEffect(() => {
-    if (!currentUserId) return
-    fetchMessages()
+    const timeout = setTimeout(fetchMessages, 0)
     const interval = setInterval(fetchMessages, 3000)
-    return () => clearInterval(interval)
-  }, [currentUserId, eventId, otherUserId])
+    return () => { clearTimeout(timeout); clearInterval(interval) }
+  }, [fetchMessages])
 
   // Scroll to bottom on new messages
   useEffect(() => {
@@ -53,7 +59,6 @@ export default function ChatPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         eventId,
-        senderId: currentUserId,
         receiverId: otherUserId,
         content
       })
@@ -62,37 +67,38 @@ export default function ChatPage() {
     if (res.ok) {
       setContent('')
       fetchMessages() // fetch immediately after sending
-    }
+    } else setActionError(await res.text())
   }
 
   return (
-    <div className=" min-h-screen flex flex-col items-center py-6">
-      <div className="w-full max-w-3xl bg-white rounded-lg shadow-lg flex flex-col h-[80vh]">
+    <div className="min-h-screen flex flex-col items-center px-4 py-6">
+      <div className="w-full max-w-3xl bg-[var(--surface)] rounded-lg shadow-lg flex flex-col h-[80vh]">
         
         {/* Header */}
-        <div className="p-4 border-b bg-gray-50 flex items-center justify-between rounded-t-lg">
-          <h1 className="text-xl font-semibold text-gray-800">Chat</h1>
+        <div className="p-4 border-b border-[var(--border-color-soft)] bg-[var(--surface-alt)] flex items-center justify-between rounded-t-lg">
+          <h1 className="text-xl font-semibold">Chat</h1>
           <button 
-            onClick={() => router.back()}
-            className="text-gray-600 hover:text-gray-800 font-medium"
+            onClick={() => router.push('/dashboard/chat')}
+            className="text-[var(--foreground)] font-medium"
           >
             &larr; Back
           </button>
         </div>
 
         {/* Messages List */}
+        {actionError && <p role="alert" className="p-3 text-[var(--ph-magenta-text)]">{actionError}</p>}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           {messages.length === 0 ? (
-            <p className="text-center text-gray-500 mt-10">No messages yet. Start the conversation!</p>
+            <p className="text-center text-[var(--text-muted)] mt-10">No messages yet. Start the conversation!</p>
           ) : (
             messages.map(msg => {
               const isMine = msg.senderId === currentUserId
               return (
                 <div key={msg.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
-                  <div className={`max-w-[70%] px-4 py-2 rounded-lg ${isMine ? 'bg-blue-500 text-white rounded-br-none' : 'bg-gray-200 text-gray-800 rounded-bl-none'}`}>
+                  <div className={`max-w-[70%] px-4 py-2 rounded-lg ${isMine ? 'bg-[var(--ph-blue)] text-[var(--ph-ink)] rounded-br-none' : 'bg-[var(--surface-alt)] text-[var(--foreground)] rounded-bl-none'}`}>
                     <p className="text-sm">{msg.content}</p>
                   </div>
-                  <span className="text-xs text-gray-400 mt-1">
+                  <span className="text-xs text-[var(--text-muted)] mt-1">
                     {new Date(msg.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
                   </span>
                 </div>
@@ -103,17 +109,17 @@ export default function ChatPage() {
         </div>
 
         {/* Input Form */}
-        <form onSubmit={handleSend} className="p-4 border-t bg-gray-50 flex gap-2 rounded-b-lg">
+        <form onSubmit={handleSend} className="p-4 border-t border-[var(--border-color-soft)] bg-[var(--surface-alt)] flex gap-2 rounded-b-lg">
           <input
             type="text"
-            className="flex-1 border p-2 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="ph-input min-w-0 flex-1 focus:ring-2 focus:ring-blue-500"
             placeholder="Type a message..."
             value={content}
             onChange={e => setContent(e.target.value)}
           />
           <button 
             type="submit" 
-            className="bg-blue-500 text-white px-6 py-2 rounded font-medium hover:bg-blue-600 transition-colors"
+            className="bg-[var(--ph-blue)] text-[var(--ph-ink)] px-6 py-2 rounded font-medium hover:brightness-95 transition-colors"
           >
             Send
           </button>

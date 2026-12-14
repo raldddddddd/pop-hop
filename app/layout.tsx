@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { Space_Grotesk, Syne, Atkinson_Hyperlegible } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
@@ -26,14 +27,20 @@ export const metadata: Metadata = {
   description: "The digital home for flea market vendors and organizers in Angeles City, Pampanga.",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const appearance = await cookies();
+  const theme = appearance.get("ph-theme")?.value === "dark" ? "dark" : "light";
+  const font = appearance.get("ph-font")?.value === "readable" ? "readable" : "default";
+
   return (
     <html
       lang="en"
+      data-theme={theme}
+      data-font={font}
       className={`${spaceGrotesk.variable} ${syne.variable} ${atkinsonHyperlegible.variable} h-full`}
     >
       <body className="min-h-full flex flex-col">

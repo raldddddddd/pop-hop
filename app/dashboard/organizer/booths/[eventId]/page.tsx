@@ -1,14 +1,20 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { Store, User, ArrowLeft, Loader2, Check } from 'lucide-react'
+import type { EventView } from '@/lib/client-types'
+import { eventDays } from '@/lib/event-time'
+import BoothFloorPlan from '@/components/BoothFloorPlan'
 
 type Booth = {
   id: string
   number: number
   vendorId: string | null
   vendor: { id: string; name: string } | null
+  checkedInAt?: string | null
+  x?: number
+  y?: number
 }
 
 type Application = {
@@ -17,6 +23,8 @@ type Application = {
   userId: string
   user: { id: string; name: string; vendorProfile?: { productType?: string } | null }
   booth: { id: string; number: number } | null
+  dates?: string[]
+  bookings?: { date: string; number: number }[]
 }
 
 export default function BoothGridPage() {
@@ -28,30 +36,40 @@ export default function BoothGridPage() {
   const [assigning, setAssigning] = useState(false)
   const [loading, setLoading] = useState(true)
   const [eventTitle, setEventTitle] = useState('')
+  const [floorPlanUrl, setFloorPlanUrl] = useState('')
+  const [selectedForPlacement, setSelectedForPlacement] = useState('')
+  const [positionX, setPositionX] = useState('')
+  const [positionY, setPositionY] = useState('')
+  const [days, setDays] = useState<string[]>([])
+  const [date, setDate] = useState('')
   const [draggedVendor, setDraggedVendor] = useState<string | null>(null)
   const [dragTarget, setDragTarget] = useState<string | null>(null)
+  const [actionError, setActionError] = useState('')
 
-  const fetchData = async () => {
-    const [boothsRes, appsRes] = await Promise.all([
-      fetch(`/api/booths/${eventId}`).then(r => r.json()),
-      fetch(`/api/applications/event/${eventId}?page=1`).then(r => r.json()),
-    ])
-    setBooths(boothsRes.sort((a: Booth, b: Booth) => a.number - b.number))
-    setApplications(appsRes.data || [])
-    setLoading(false)
-  }
+  const fetchData = useCallback(async () => {
+    try {
+      const [boothsRes, appsRes] = await Promise.all([
+        fetch(`/api/booths/${eventId}${date ? `?date=${date}` : ''}`).then(async r => { if (!r.ok) throw new Error(await r.text()); return r.json() }),
+        fetch(`/api/applications/event/${eventId}?all=1`).then(async r => { if (!r.ok) throw new Error(await r.text()); return r.json() }),
+      ])
+      setBooths(boothsRes.sort((a: Booth, b: Booth) => a.number - b.number))
+      setApplications(appsRes.data || [])
+    } catch (error) { setActionError(error instanceof Error ? error.message : 'Could not load booths') }
+    finally { setLoading(false) }
+  }, [eventId, date])
 
   useEffect(() => {
-    fetchData()
+    const timeout = setTimeout(fetchData, 0)
     fetch('/api/events/organizer')
       .then(r => r.json())
-      .then((events: any[]) => {
-        const ev = events.find((e: any) => e.id === eventId)
-        if (ev) setEventTitle(ev.title)
+      .then((events: EventView[]) => {
+        const ev = events.find(e => e.id === eventId)
+        if (ev) { setEventTitle(ev.title); setFloorPlanUrl(ev.floorPlanUrl || ''); setDays(eventDays(ev)); setDate(current => current || eventDays(ev)[0]) }
       })
-  }, [eventId])
+    return () => clearTimeout(timeout)
+  }, [eventId, fetchData])
 
-  const approvedVendors = applications.filter(a => a.status === 'APPROVED' && !a.booth)
+  const approvedVendors = applications.filter(a => a.status === 'APPROVED' && (!date || !a.dates || a.dates.includes(date)) && !a.bookings?.some(booking => booking.date === date))
   const pendingApps = applications.filter(a => a.status === 'PENDING')
   const waitlistedApps = applications.filter(a => a.status === 'WAITLISTED')
 
@@ -60,15 +78,51 @@ export default function BoothGridPage() {
     const res = await fetch('/api/booths/assign', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ boothId, vendorId }),
+      body: JSON.stringify({ boothId, vendorId, date }),
     })
     setAssigning(false)
     if (res.ok) {
       setSelected(null)
       await fetchData()
     } else {
-      alert('Failed to assign booth')
+      setActionError(await res.text())
     }
+  }
+
+  const unassign = async (boothId: string) => {
+    if (!window.confirm('Remove this vendor from the booth?')) return
+    setAssigning(true)
+    const res = await fetch('/api/booths/assign', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ boothId, date }) })
+    setAssigning(false)
+    if (!res.ok) { setActionError(await res.text()); return }
+    setSelected(null)
+    await fetchData()
+  }
+
+  const checkIn = async (boothId: string, checkedIn: boolean) => {
+    setAssigning(true)
+    const res = await fetch('/api/booths/check-in', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ boothId, date, checkedIn }) })
+    setAssigning(false)
+    if (!res.ok) return setActionError(await res.text())
+    setSelected(null)
+    await fetchData()
+  }
+
+  const choosePlacement = (booth: Booth) => {
+    setSelectedForPlacement(booth.id)
+    setPositionX(booth.x === undefined ? '' : String(booth.x))
+    setPositionY(booth.y === undefined ? '' : String(booth.y))
+  }
+
+  const savePosition = async (x: number | null, y: number | null) => {
+    if (!selectedForPlacement) return
+    setAssigning(true); setActionError('')
+    const res = await fetch('/api/booths/layout', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ boothId: selectedForPlacement, x, y }) })
+    setAssigning(false)
+    if (!res.ok) return setActionError(await res.text())
+    setPositionX(x === null ? '' : String(x))
+    setPositionY(y === null ? '' : String(y))
+    await fetchData()
   }
 
   const getBoothState = (booth: Booth): 'empty' | 'assigned' | 'pending' => {
@@ -78,9 +132,9 @@ export default function BoothGridPage() {
   }
 
   const boothColors = {
-    empty:    { bg: 'var(--ph-green)',   border: 'var(--ph-black)', label: 'var(--ph-black)' },
-    assigned: { bg: 'var(--ph-magenta)', border: 'var(--ph-black)', label: 'white' },
-    pending:  { bg: 'var(--ph-yellow)',  border: 'var(--ph-black)', label: 'var(--ph-black)' },
+    empty:    { bg: 'var(--ph-green)',   border: 'var(--ph-black)', label: 'var(--ph-ink)' },
+    assigned: { bg: 'var(--ph-magenta)', border: 'var(--ph-black)', label: 'var(--on-magenta)' },
+    pending:  { bg: 'var(--ph-yellow)',  border: 'var(--ph-black)', label: 'var(--ph-ink)' },
   }
 
   const stats = {
@@ -120,7 +174,7 @@ export default function BoothGridPage() {
 
       {/* ── HEADER ── */}
       <div style={{
-        background: 'var(--ph-black)',
+        background: 'var(--ph-dark-panel)',
         padding: '24px 16px 20px',
         borderBottom: '2.5px solid var(--ph-black)',
         display: 'flex',
@@ -131,15 +185,31 @@ export default function BoothGridPage() {
           <p style={{ color: 'var(--ph-yellow)', fontWeight: 700, fontSize: '0.7rem', letterSpacing: '0.1em', textTransform: 'uppercase', margin: '0 0 4px' }}>
             Booth Grid
           </p>
-          <h1 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.6rem', color: 'white', margin: 0 }}>
+          <h1 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.6rem', color: 'var(--on-dark-panel)', margin: 0 }}>
             {eventTitle || 'Event Booths'}
           </h1>
         </div>
-        <button onClick={() => router.back()} className="ph-btn ph-btn-ghost" style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
+        <button onClick={() => router.push('/dashboard/organizer')} className="ph-btn ph-btn-ghost" style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
           <ArrowLeft size={14} /> Back
         </button>
       </div>
 
+      <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-3 px-4 pt-5"><label htmlFor="boothDay" className="text-sm font-semibold">Market day</label><select id="boothDay" className="ph-input w-auto" value={date} onChange={e => { setDate(e.target.value); setSelected(null) }}>{days.map(day => <option key={day} value={day}>{day}</option>)}</select><a className="ph-btn ph-btn-secondary" href={`/api/events/${eventId}/export`}>Export CSV</a></div>
+      {actionError && <p role="alert" className="mx-auto max-w-[1200px] px-4 pt-3 text-[var(--ph-magenta-text)]">{actionError}</p>}
+      {floorPlanUrl && <section className="mx-auto max-w-[1200px] px-4 pt-5">
+        <h2 className="text-xl font-bold">Venue floor plan</h2>
+        <p className="mt-1 text-sm text-[var(--text-muted)]">Choose a booth, then click its position on the image. Vendors can pick placed booths after approval and payment verification.</p>
+        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
+          <BoothFloorPlan imageUrl={floorPlanUrl} booths={booths} selectedId={selectedForPlacement} onPlace={selectedForPlacement ? (x, y) => savePosition(x, y) : undefined} onBoothClick={item => { const booth = booths.find(candidate => candidate.id === item.id); if (booth) choosePlacement(booth) }} />
+          <form className="ph-card h-fit space-y-3 p-4" onSubmit={event => { event.preventDefault(); if (positionX !== '' && positionY !== '') savePosition(Number(positionX), Number(positionY)) }}>
+            <label htmlFor="placementBooth" className="ph-label">Booth to place</label>
+            <select id="placementBooth" className="ph-input" value={selectedForPlacement} onChange={event => { const booth = booths.find(item => item.id === event.target.value); if (booth) choosePlacement(booth) }}><option value="">Choose a booth</option>{booths.map(booth => <option key={booth.id} value={booth.id}>Booth #{booth.number}</option>)}</select>
+            <div className="grid grid-cols-2 gap-2"><div><label htmlFor="positionX" className="ph-label">X (%)</label><input id="positionX" className="ph-input" type="number" min="0" max="100" step="0.1" value={positionX} onChange={event => setPositionX(event.target.value)} /></div><div><label htmlFor="positionY" className="ph-label">Y (%)</label><input id="positionY" className="ph-input" type="number" min="0" max="100" step="0.1" value={positionY} onChange={event => setPositionY(event.target.value)} /></div></div>
+            <button className="ph-btn ph-btn-primary" type="submit" disabled={assigning || !selectedForPlacement || positionX === '' || positionY === ''}>Save position</button>
+            {booths.find(booth => booth.id === selectedForPlacement)?.x !== undefined && <button className="ph-btn ph-btn-ghost" type="button" disabled={assigning} onClick={() => savePosition(null, null)}>Clear position</button>}
+          </form>
+        </div>
+      </section>}
       <div style={{ padding: '20px 16px', maxWidth: '1200px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '24px' }} className="md:flex-row">
         
         {/* LEFT PANEL: Vendors & Stats */}
@@ -148,7 +218,7 @@ export default function BoothGridPage() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
             {[
               { label: 'Total Booths', value: stats.total, color: 'var(--foreground)' },
-              { label: 'Assigned', value: stats.assigned, color: 'var(--ph-magenta)' },
+              { label: 'Assigned', value: stats.assigned, color: 'var(--ph-magenta-text)' },
               { label: 'Available', value: stats.empty, color: 'var(--ph-green)' },
             ].map(s => (
               <div key={s.label} className="ph-card" style={{ padding: '12px', textAlign: 'center', background: 'var(--surface)' }}>
@@ -210,7 +280,7 @@ export default function BoothGridPage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {waitlistedApps.map((app, i) => (
                   <div key={app.id} className="ph-card" style={{ background: 'var(--surface)', padding: '10px 12px', display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <span style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '0.7rem', background: 'var(--ph-yellow)', color: 'var(--ph-black)', border: '1.5px solid var(--ph-black)', borderRadius: '999px', padding: '2px 8px' }}>#{i + 1}</span>
+                    <span style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '0.7rem', background: 'var(--ph-yellow)', color: 'var(--ph-ink)', border: '1.5px solid var(--ph-black)', borderRadius: '999px', padding: '2px 8px' }}>#{i + 1}</span>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <p style={{ fontWeight: 700, fontSize: '0.85rem', margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{app.user.name}</p>
                     </div>
@@ -282,14 +352,14 @@ export default function BoothGridPage() {
                       transform: isDragTarget ? 'scale(1.05)' : 'none',
                     }}
                   >
-                    <span style={{ color: isDragTarget ? 'var(--ph-black)' : colors.label, marginBottom: '2px' }}>
+                    <span style={{ color: isDragTarget ? 'var(--ph-ink)' : colors.label, marginBottom: '2px' }}>
                       {booth.vendorId ? <Store size={20} strokeWidth={2.5} /> : <Store size={20} />}
                     </span>
                     <span style={{
                       fontFamily: 'var(--font-display)',
                       fontWeight: 800,
                       fontSize: '0.85rem',
-                      color: isDragTarget ? 'var(--ph-black)' : colors.label,
+                      color: isDragTarget ? 'var(--ph-ink)' : colors.label,
                     }}>
                       #{booth.number}
                     </span>
@@ -362,7 +432,7 @@ export default function BoothGridPage() {
                   borderRadius: '12px',
                   boxShadow: '3px 3px 0 var(--ph-black)',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  color: selected.vendorId ? 'white' : 'var(--ph-black)'
+                  color: selected.vendorId ? 'var(--on-magenta)' : 'var(--ph-ink)'
                 }}>
                   <Store size={24} strokeWidth={selected.vendorId ? 2.5 : 2} />
                 </div>
@@ -375,12 +445,14 @@ export default function BoothGridPage() {
                   border: '2px solid var(--ph-black)',
                   borderRadius: '12px',
                   padding: '16px',
-                  color: 'var(--ph-black)',
+                  color: 'var(--ph-ink)',
                 }}>
                   <p style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.7, margin: '0 0 6px' }}>Assigned To</p>
                   <p style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.1rem', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <User size={16} /> {selected.vendor?.name}
                   </p>
+                  <button className="ph-btn ph-btn-ghost" disabled={assigning} onClick={() => unassign(selected.id)} style={{ marginTop: '12px' }}>Unassign booth</button>
+                  <button className="ph-btn ph-btn-secondary" disabled={assigning} onClick={() => checkIn(selected.id, !selected.checkedInAt)} style={{ marginTop: '12px', marginLeft: '8px' }}>{selected.checkedInAt ? 'Undo check-in' : 'Check in vendor'}</button>
                 </div>
               ) : (
                 /* Assign vendor (fallback if drag/drop isn't used) */
@@ -434,7 +506,7 @@ export default function BoothGridPage() {
                           </div>
                           <span style={{
                             background: 'var(--ph-green)',
-                            color: 'var(--ph-black)',
+                            color: 'var(--ph-ink)',
                             border: '2px solid var(--ph-black)',
                             borderRadius: '999px',
                             padding: '4px 12px',

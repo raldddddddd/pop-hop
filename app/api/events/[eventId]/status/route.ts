@@ -1,28 +1,29 @@
-import { prisma } from '@/lib/prisma'
-import { getUserFromServer } from '@/lib/auth-server'
+import { ApiError, requireEvent, requireUser, responseError } from '@/lib/api'
+import { changeStore, id, now, notify } from '@/lib/local-store'
+import { isTodayOrLaterInManila } from '@/lib/event-time'
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ eventId: string }> }) {
   try {
-    const user = await getUserFromServer()
-    if (!user || user.role !== 'ORGANIZER') {
-      return new Response('Unauthorized', { status: 401 })
-    }
-
+    const user = await requireUser('ORGANIZER')
     const { status } = await req.json()
+    if (!['DRAFT', 'PUBLISHED', 'CLOSED', 'CANCELLED'].includes(status)) throw new ApiError('Invalid status')
     const { eventId } = await params
-
-    const event = await prisma.event.findUnique({ where: { id: eventId } })
-    if (!event || event.organizerId !== user.userId) {
-      return new Response('Forbidden', { status: 403 })
-    }
-
-    const updated = await prisma.event.update({
-      where: { id: eventId },
-      data: { status }
+    const event = await changeStore(store => {
+      const event = requireEvent(store, eventId, user)
+      if (event.status === 'CANCELLED') throw new ApiError('Cancelled events cannot be reopened')
+      if (status === 'PUBLISHED' && !isTodayOrLaterInManila(event.date)) throw new ApiError('Past events cannot be published')
+      if (event.status !== status) {
+        event.status = status
+        if (status === 'CANCELLED') {
+          store.announcements.push({ id: id(), eventId, title: 'Event cancelled', content: `${event.title} has been cancelled. Contact the organizer about any payment already made.`, createdAt: now() })
+          for (const application of store.applications) if (application.eventId === eventId && application.status !== 'WITHDRAWN' && application.status !== 'REJECTED') {
+            if (application.paymentStatus === 'VERIFIED') application.refundStatus = 'PENDING'
+            notify(store, application.userId, 'Event cancelled', `${event.title} was cancelled.${application.refundStatus ? ' Contact the organizer about your refund.' : ''}`, '/dashboard/vendor')
+          }
+        }
+      }
+      return event
     })
-
-    return Response.json(updated)
-  } catch (error: any) {
-    return new Response(error.message, { status: 500 })
-  }
+    return Response.json(event)
+  } catch (error) { return responseError(error) }
 }

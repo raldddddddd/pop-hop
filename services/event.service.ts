@@ -1,58 +1,56 @@
-import { prisma } from '@/lib/prisma'
+import { ApiError, validImageReference, validText } from '@/lib/api'
+import { changeStore, Event, id, now } from '@/lib/local-store'
 
-export async function createEvent(data: {
-  title: string
-  description?: string
-  date: string
-  boothLimit: number
-  price: number
-  organizerId: string
-  address?: string
-  imageUrl?: string
-  startTime?: string
-  endTime?: string
-  durationDays?: number
-}) {
-  // ✅ VALIDATION MOVED HERE
-  if (!data.title) throw new Error('Title is required')
-  if (!data.date) throw new Error('Date is required')
-  if (data.boothLimit <= 0) throw new Error('Invalid booth limit')
-  if (data.price < 0) throw new Error('Invalid price')
-  if (!data.organizerId) throw new Error('Organizer required')
-
-  const event = await prisma.event.create({
-    data: {
-      title: data.title,
-      description: data.description,
-      date: new Date(data.date),
-      boothLimit: data.boothLimit,
-      price: data.price,
-      organizerId: data.organizerId,
-      address: data.address,
-      imageUrl: data.imageUrl,
-      startTime: data.startTime,
-      endTime: data.endTime,
-      durationDays: data.durationDays,
-    },
-  })
-
-  // 👇 create booths
-  const booths = Array.from({ length: data.boothLimit }).map((_, i) => ({
-    number: i + 1,
-    eventId: event.id,
-  }))
-
-  await prisma.booth.createMany({
-    data: booths,
-  })
-
-  return event
+export function eventInput(data: Record<string, unknown>) {
+  const title = validText(data.title, 'Title', 150)
+  if (typeof data.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(data.date)) throw new ApiError('Invalid event date')
+  const parsed = new Date(`${data.date}T12:00:00+08:00`)
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== data.date) throw new ApiError('Invalid event date')
+  const date = parsed.toISOString()
+  const price = Number(data.price)
+  if (!Number.isFinite(price) || price < 0) throw new ApiError('Invalid price')
+  const boothLimit = Number(data.boothLimit)
+  if (!Number.isInteger(boothLimit) || boothLimit < 1 || boothLimit > 500) throw new ApiError('Booth limit must be between 1 and 500')
+  const durationDays = Number(data.durationDays || 1)
+  if (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 30) throw new ApiError('Duration must be between 1 and 30 days')
+  const startTime = String(data.startTime || '')
+  const endTime = String(data.endTime || '')
+  if ((startTime && !/^\d{2}:\d{2}$/.test(startTime)) || (endTime && !/^\d{2}:\d{2}$/.test(endTime)) || (startTime && endTime && endTime <= startTime)) throw new ApiError('Invalid event time')
+  const optionalDate = (value: unknown, name: string) => {
+    if (!value) return ''
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(`${value}T12:00:00+08:00`)) || new Date(`${value}T12:00:00+08:00`).toISOString().slice(0, 10) !== value) throw new ApiError(`Invalid ${name}`)
+    return value
+  }
+  const optionalTime = (value: unknown, name: string) => {
+    if (!value) return ''
+    if (typeof value !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) throw new ApiError(`Invalid ${name}`)
+    return value
+  }
+  const applicationDeadline = optionalDate(data.applicationDeadline, 'application deadline')
+  const decisionDate = optionalDate(data.decisionDate, 'decision date')
+  const paymentDeadline = optionalDate(data.paymentDeadline, 'payment deadline')
+  if (applicationDeadline && applicationDeadline > String(data.date)) throw new ApiError('Application deadline must be on or before the event')
+  if (decisionDate && applicationDeadline && decisionDate < applicationDeadline) throw new ApiError('Decision date must follow the application deadline')
+  const boothWidth = Number(data.boothWidth || 0)
+  const boothDepth = Number(data.boothDepth || 0)
+  if (!Number.isFinite(boothWidth) || !Number.isFinite(boothDepth) || boothWidth < 0 || boothDepth < 0 || boothWidth > 100 || boothDepth > 100) throw new ApiError('Invalid booth dimensions')
+  const optionalText = (value: unknown, max: number) => String(value || '').trim().slice(0, max)
+  const eligibleCategories = data.eligibleCategories || []
+  if (!Array.isArray(eligibleCategories) || eligibleCategories.length > 8 || eligibleCategories.some(value => typeof value !== 'string' || !['Thrift', 'Food', 'Handmade', 'Accessories', 'Plants', 'Art', 'Vintage', 'Other'].includes(value))) throw new ApiError('Invalid product categories')
+  return { title, date, price, boothLimit, durationDays, startTime, endTime,
+    description: String(data.description || '').trim().slice(0, 5000),
+    address: String(data.address || '').trim().slice(0, 300), imageUrl: validImageReference(data.imageUrl, 'image'), floorPlanUrl: validImageReference(data.floorPlanUrl, 'floor plan'),
+    applicationDeadline, decisionDate, paymentDeadline, boothWidth, boothDepth,
+    setupTime: optionalTime(data.setupTime, 'setup time'), packDownTime: optionalTime(data.packDownTime, 'pack-down time'),
+    inclusions: optionalText(data.inclusions, 500), allowedProducts: optionalText(data.allowedProducts, 1000), restrictedProducts: optionalText(data.restrictedProducts, 1000), eligibleCategories: eligibleCategories as string[], paymentDetails: optionalText(data.paymentDetails, 1000), cancellationPolicy: optionalText(data.cancellationPolicy, 1000), venueInstructions: optionalText(data.venueInstructions, 1000), requiredDocumentLabel: optionalText(data.requiredDocumentLabel, 100) }
 }
 
-export async function getEvents() {
-  return prisma.event.findMany({
-    include: {
-      organizer: true,
-    },
+export async function createEvent(data: Record<string, unknown>, organizerId: string) {
+  const input = eventInput(data)
+  return changeStore(store => {
+    const event: Event = { ...input, id: id(), organizerId, status: 'DRAFT', createdAt: now(), collaboratorIds: [] }
+    store.events.push(event)
+    for (let number = 1; number <= event.boothLimit; number++) store.booths.push({ id: id(), eventId: event.id, number, vendorId: null })
+    return event
   })
 }

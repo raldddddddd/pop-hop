@@ -142,3 +142,13 @@ model VendorProfile {
   userId      String   @unique
   user        User     @relation(fields: [userId], references: [id])
 }
+
+model AppState {
+  id   Int  @id
+  data Json
+}
+
+model StoredFile {
+  key  String @id
+  data Bytes
+}

@@ -1,70 +1,51 @@
-import { prisma } from "@/lib/prisma"
+import { ApiError, requireEvent, requireUser, responseError } from '@/lib/api'
+import { changeStore, notify } from '@/lib/local-store'
+import { eventDays } from '@/lib/event-time'
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json()
-    const { boothId, vendorId } = body
-
-    if (!boothId || !vendorId) {
-      return new Response("Missing data", { status: 400 })
-    }
-
-    const result = await prisma.$transaction(async (tx) => {
-      // 1. Get booth
-      const booth = await tx.booth.findUnique({
-        where: { id: boothId }
-      })
-
-      if (!booth) throw new Error("Booth not found")
-
-      // 2. Check if already taken
-      if (booth.vendorId) {
-        throw new Error("Booth already assigned")
-      }
-
-      // 3. Find approved application
-      const application = await tx.application.findFirst({
-        where: {
-          userId: vendorId,
-          eventId: booth.eventId,
-          status: "APPROVED"
-        }
-      })
-
-      if (!application) {
-        throw new Error("Vendor is not approved for this event")
-      }
-
-      // 4. Check if vendor already has a booth
-      const existingBooth = await tx.booth.findFirst({
-        where: {
-          eventId: booth.eventId,
-          vendorId: vendorId
-        }
-      })
-
-      if (existingBooth) {
-        throw new Error("Vendor already has a booth")
-      }
-
-      // 5. Assign booth
-      await tx.booth.update({
-        where: { id: boothId },
-        data: { vendorId }
-      })
-
-      // 6. Link application to booth
-      await tx.application.update({
-        where: { id: application.id },
-        data: { boothId }
-      })
-
+    const user = await requireUser('ORGANIZER')
+    const { boothId, vendorId, date: requestedDate } = await req.json()
+    const result = await changeStore(store => {
+      const booth = store.booths.find(b => b.id === boothId)
+      if (!booth) throw new ApiError('Booth not found', 404)
+      const event = requireEvent(store, booth.eventId, user)
+      const date = requestedDate || eventDays(event)[0]
+      if (!eventDays(event).includes(date)) throw new ApiError('Invalid event day')
+      if (event.status === 'CANCELLED') throw new ApiError('Event is cancelled')
+      if (store.bookings.some(b => b.boothId === boothId && b.date === date)) throw new ApiError('Booth is already assigned')
+      const application = store.applications.find(a => a.eventId === booth.eventId && a.userId === vendorId && a.status === 'APPROVED')
+      if (!application) throw new ApiError('Vendor is not approved for this event')
+      if (!(application.dates || eventDays(event)).includes(date)) throw new ApiError('Vendor did not apply for this day')
+      if (event.price > 0 && application.paymentStatus !== 'VERIFIED') throw new ApiError('Verify payment before assigning a booth')
+      if (store.bookings.some(b => b.eventId === booth.eventId && b.date === date && b.userId === vendorId)) throw new ApiError('Vendor already has a booth for this day')
+      store.bookings.push({ boothId, eventId: event.id, userId: vendorId, date })
+      application.boothId = booth.id
+      notify(store, vendorId, 'Booth assigned', `${event.title}: Booth #${booth.number} on ${date}.`, '/dashboard/vendor')
       return { success: true }
     })
-
     return Response.json(result)
+  } catch (error) { return responseError(error) }
+}
 
-  } catch (error: any) {
-    return new Response(error.message, { status: 400 })
-  }
+export async function DELETE(req: Request) {
+  try {
+    const user = await requireUser('ORGANIZER')
+    const { boothId, date: requestedDate } = await req.json()
+    const result = await changeStore(store => {
+      const booth = store.booths.find(b => b.id === boothId)
+      if (!booth) throw new ApiError('Booth not found', 404)
+      const event = requireEvent(store, booth.eventId, user)
+      const date = requestedDate || eventDays(event)[0]
+      if (!eventDays(event).includes(date)) throw new ApiError('Invalid event day')
+      const booking = store.bookings.find(b => b.boothId === booth.id && b.date === date)
+      if (!booking) throw new ApiError('Booth is already empty')
+      store.bookings = store.bookings.filter(b => b !== booking)
+      const application = store.applications.find(a => a.eventId === event.id && a.userId === booking.userId)
+      if (application && !store.bookings.some(b => b.eventId === event.id && b.userId === booking.userId)) application.boothId = null
+      notify(store, booking.userId, 'Booth assignment changed', `${event.title}: Booth #${booth.number} on ${date} was unassigned.`, '/dashboard/vendor')
+      return { success: true }
+    })
+    return Response.json(result)
+  } catch (error) { return responseError(error) }
 }

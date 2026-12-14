@@ -30,15 +30,15 @@ export default function LoginPage() {
         body: JSON.stringify(form),
       })
 
-      const data = await res.json()
-
       if (res.ok) {
+        const data = await res.json()
         // Notify Navbar to re-sync immediately
         window.dispatchEvent(new Event('ph-auth-change'))
 
-        router.push(data.user.role === 'ORGANIZER' ? '/dashboard/organizer' : '/dashboard/vendor')
+        const next = new URLSearchParams(window.location.search).get('next')
+        router.push(next?.startsWith('/events/') ? next : data.user.role === 'ORGANIZER' ? '/dashboard/organizer' : '/dashboard/vendor')
       } else {
-        setError(data?.message || data || 'Invalid email or password.')
+        setError(await res.text() || 'Invalid email or password.')
       }
     } catch {
       setError('Network error. Please try again.')
@@ -57,7 +57,7 @@ export default function LoginPage() {
       padding: '24px 16px',
     }}>
       <div style={{ width: '100%', maxWidth: '400px' }}>
-        <Link href="/" style={{ display: 'inline-block', marginBottom: '16px', fontSize: '0.85rem', fontWeight: 700, color: 'var(--ph-black)', textDecoration: 'none' }}>
+        <Link href="/" style={{ display: 'inline-block', marginBottom: '16px', fontSize: '0.85rem', fontWeight: 700, color: 'var(--foreground)', textDecoration: 'none' }}>
           ← Back to home
         </Link>
 
@@ -68,22 +68,23 @@ export default function LoginPage() {
             alignItems: 'center',
             gap: '6px',
             background: 'var(--ph-green)',
-            border: '2px solid var(--ph-black)',
+            border: '2px solid var(--ph-ink)',
             borderRadius: '999px',
             padding: '5px 16px',
             fontFamily: 'var(--font-display)',
             fontWeight: 800,
             fontSize: '1.1rem',
+            color: 'var(--ph-ink)',
           }}>
             POP HOP!
           </span>
-          <p style={{ marginTop: '10px', color: '#666', fontSize: '0.9rem' }}>Sign in to your account</p>
+          <p style={{ marginTop: '10px', color: 'var(--text-muted)', fontSize: '0.9rem' }}>Sign in to your account</p>
         </div>
 
         {/* Card */}
         <div style={{
-          background: '#FFFFFF',
-          border: '2px solid #E0E0E0',
+          background: 'var(--surface)',
+          border: '2px solid var(--border-color-soft)',
           borderRadius: '16px',
           padding: '28px 24px',
           boxShadow: '0 4px 24px rgba(0,0,0,0.07)',
@@ -92,11 +93,11 @@ export default function LoginPage() {
 
             {error && (
               <div style={{
-                background: '#FFF0F3',
+                background: 'var(--surface-alt)',
                 border: '1.5px solid var(--ph-magenta)',
                 borderRadius: '8px',
                 padding: '10px 14px',
-                color: 'var(--ph-magenta)',
+                color: 'var(--ph-magenta-text)',
                 fontSize: '0.85rem',
                 fontWeight: 600,
               }}>
@@ -136,9 +137,9 @@ export default function LoginPage() {
               style={{
                 width: '100%',
                 padding: '12px',
-                background: loading ? '#ccc' : 'var(--ph-black)',
-                color: 'white',
-                border: '2px solid var(--ph-black)',
+                background: loading ? '#777' : 'var(--auth-submit-bg)',
+                color: loading ? 'var(--on-dark-panel)' : 'var(--auth-submit-fg)',
+                border: `2px solid ${loading ? '#777' : 'var(--auth-submit-bg)'}`,
                 borderRadius: '999px',
                 fontFamily: 'var(--font-body)',
                 fontWeight: 700,
@@ -153,9 +154,12 @@ export default function LoginPage() {
         </div>
 
         {/* Link to Register */}
-        <p style={{ textAlign: 'center', marginTop: '20px', fontSize: '0.9rem', color: '#555' }}>
+        <p style={{ textAlign: 'center', marginTop: '20px', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
           Don&apos;t have an account?{' '}
-          <Link href="/register" style={{ color: 'var(--ph-magenta)', fontWeight: 700, textDecoration: 'none' }}>
+          <Link href="/register" onClick={event => {
+            const next = new URLSearchParams(window.location.search).get('next')
+            if (next?.startsWith('/events/')) { event.preventDefault(); router.push(`/register?role=VENDOR&next=${encodeURIComponent(next)}`) }
+          }} style={{ color: 'var(--ph-magenta-text)', fontWeight: 700, textDecoration: 'none' }}>
             Create one →
           </Link>
         </p>

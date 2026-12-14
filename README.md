@@ -1,31 +1,36 @@
 # Pop Hop – Flea Market Platform
 
-**Pop Hop** is a comprehensive management platform designed to connect flea market organizers and vendors in **Angeles City, Pampanga**. Built with a modern tech stack and a vibrant "Y2K Pop-Art" aesthetic, it streamlines the chaos of organizing physical markets into a seamless digital experience.
+**Pop Hop** helps flea market organizers and vendors in Angeles City manage events, applications, payments, booths, and messages. Local development stores data in files; deployment uses PostgreSQL.
 
 ---
 
 ## 🚀 Key Features
 
 ### For Organizers
-- **Event Command Center:** Create and manage events with status toggles (Draft/Published/Closed).
+- **Event Management:** Create, edit, publish, close, or cancel events.
+- **Event Information:** Add booth dimensions, inclusions, application deadlines, product rules, arrival instructions, and payment or cancellation details.
+- **Organizer Profile:** Publish an organizer page with contact details and upcoming events.
 - **Interactive Booth Assignment:** High-fidelity **Drag-and-Drop** grid for assigning vendors to stalls.
-- **Multi-Organizer Support:** Collaborate with other organizers by inviting them to manage your events.
-- **Payment Verification:** Review and approve vendor payment proofs in real-time.
+- **Multi-Organizer Support:** Add an already registered organizer by email. No email is sent.
+- **Payment Verification:** Review uploaded payment images.
 - **Broadcast System:** Send announcements directly to all event participants.
+- **Market Day Operations:** Assign booths by date, check vendors in, and export an event CSV.
+- **Floor Plan:** Upload a venue image and place numbered booths so vendors can choose a free spot after approval and payment verification.
 
 ### For Vendors
-- **Event Discovery:** Browse and apply for upcoming flea markets in the city.
-- **Digital Storefront:** Manage your vendor profile, shop categories, and social links.
-- **Live Status Tracking:** Real-time updates on application approval and booth assignments.
-- **Feedback System:** View public ratings and feedback from organizers to build your reputation.
+- **Event Discovery:** Browse public event pages and filter by date, area, product category, fee, and booth availability.
+- **Applications:** Describe products and setup needs for each event, attach a required document when applicable, and read organizer decision notes.
+- **Digital Storefront:** Manage a vendor profile with shop details, product photos, booth photo, and private contact details for event organizers.
+- **Status Tracking:** View application, payment, and booth status when you open the dashboard.
+- **Updates:** Receive in-app notifications for decisions, payment reviews, booth changes, and announcements. Email is available when configured.
+- **Feedback System:** View ratings after events on a public vendor profile.
 
 ---
 
 ## 🛠 Tech Stack
 
-- **Frontend:** Next.js 15 (App Router), Tailwind CSS, Lucide Icons.
-- **Backend:** Next.js API Routes (Route Handlers).
-- **Database:** PostgreSQL with Prisma ORM.
+- **Frontend:** Next.js 16 (App Router), Tailwind CSS, Lucide Icons.
+- **Backend:** Next.js Route Handlers with a local file store for development or PostgreSQL for deployment.
 - **Auth:** Custom JWT-based Role-Based Access Control.
 - **Design:** Custom "Soft-Black" UI system for reduced eyestrain and high accessibility.
 
@@ -34,23 +39,14 @@
 ## 📦 Getting Started
 
 ### 1. Prerequisites
-- Node.js 18+
-- PostgreSQL database instance
+- Node.js 20.9+
 
 ### 2. Installation
 ```bash
 # Clone the repository
 git clone https://github.com/raldddddddd/pop-hop.git
 
-# Install dependencies
-npm install
-
-# Set up your environment variables (.env)
-DATABASE_URL="your_postgresql_url"
-JWT_SECRET="your_secret_key"
-
-# Initialize the database
-npx prisma db push
+npm ci
 ```
 
 ### 3. Running Locally
@@ -58,6 +54,19 @@ npx prisma db push
 npm run dev
 ```
 Open [http://localhost:3000](http://localhost:3000) to view the platform.
+Register one organizer and one vendor account to test the workflow. No database server or `DATABASE_URL` is needed. Local accounts, events, uploaded photos, application documents, and private payment images are saved in `.local-data/`, which Git ignores. Delete that folder to reset the demo. A development session secret is generated there automatically.
+
+Run `npm run test:smoke` for an isolated API smoke test. The local file store is intended only for one development server process. It is not ready for production deployment.
+
+### Deployment
+
+Set `DATABASE_URL` to a PostgreSQL connection string and `JWT_SECRET` to a long random secret. Run `npm run db:migrate` before starting the app. App data and uploaded images, documents, and payment proofs are stored in PostgreSQL when `DATABASE_URL` is set. Use a database with backups; a production start without `DATABASE_URL` fails rather than writing to an ephemeral local disk.
+
+For email updates, set `RESEND_API_KEY`, `EMAIL_FROM` (a verified sender), and `APP_URL` (the public site URL). In-app updates work without email configuration. Email delivery is attempted when a new notification is saved; a provider failure is logged and the in-app notification remains available. Email sending has no automatic retry yet.
+
+The payment record shows the organizer's manual verification, amount, reference, and refund status. It can be printed from the vendor or organizer dashboard; Pop Hop does not collect payments or issue a payment processor receipt.
+
+To move an existing local demo into an empty database, set `DATABASE_URL` and optionally `POP_HOP_DATA_DIR`, then run `npm run db:import` after migrations. The import refuses to replace existing app data. Existing booth assignments are carried across all days of their events.
 
 ---
 

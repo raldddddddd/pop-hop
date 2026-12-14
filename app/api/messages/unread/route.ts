@@ -1,16 +1,9 @@
-import { prisma } from '@/lib/prisma'
-import { getUserFromServer } from '@/lib/auth-server'
+import { requireUser, responseError } from '@/lib/api'
+import { readStore } from '@/lib/local-store'
 
 export async function GET() {
-  const user = await getUserFromServer()
-  if (!user) return Response.json({ unreadCount: 0 })
-
-  const count = await prisma.message.count({
-    where: {
-      receiverId: user.userId,
-      read: false
-    }
-  })
-
-  return Response.json({ unreadCount: count })
+  try {
+    const user = await requireUser()
+    return Response.json({ unreadCount: (await readStore()).messages.filter(m => m.receiverId === user.userId && !m.read).length })
+  } catch (error) { return responseError(error) }
 }

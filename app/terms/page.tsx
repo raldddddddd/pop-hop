@@ -14,7 +14,7 @@ export default function TermsPage() {
 
       {/* Header */}
       <div style={{
-        background: 'var(--ph-black)',
+        background: 'var(--ph-dark-panel)',
         padding: '40px 24px 32px',
         borderBottom: '2.5px solid var(--ph-black)',
         textAlign: 'center',

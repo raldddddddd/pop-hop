@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
+import type { OrganizerApplication } from '@/lib/client-types'
+import { eventEndTime } from '@/lib/event-time'
 import {
   MessageCircle, ChevronDown, ChevronUp, CheckCircle,
   XCircle, Check, X, CreditCard, ArrowLeft
@@ -11,47 +13,62 @@ import {
 export default function ApplicationsPage() {
   const { eventId } = useParams()
   const router = useRouter()
-  const [applications, setApplications] = useState<any[]>([])
+  const [applications, setApplications] = useState<OrganizerApplication[]>([])
+  const [openedAt] = useState(() => Date.now())
   const [page, setPage] = useState(1)
   const [hasMore, setHasMore] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [actionError, setActionError] = useState('')
+  const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({})
 
   useEffect(() => {
     fetch(`/api/applications/event/${eventId}?page=${page}`)
-      .then(res => res.json())
+      .then(async res => { if (!res.ok) throw new Error(await res.text()); return res.json() })
       .then(res => {
-        setApplications(res.data)
+        setApplications(res.data || [])
         setHasMore(res.hasMore)
+        setLoading(false)
       })
+      .catch(error => { setActionError(error.message); setLoading(false) })
   }, [eventId, page])
 
   const updateStatus = async (id: string, status: string) => {
     const res = await fetch(`/api/applications/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, decisionNote: decisionNotes[id] ?? applications.find(app => app.id === id)?.decisionNote ?? '' }),
     })
-    if (res.ok) {
-      location.reload()
-    }
+    if (res.ok) location.reload()
+    else setActionError(await res.text())
   }
 
   const verifyPayment = async (id: string, status: string) => {
-    await fetch('/api/payments/verify', {
+    const res = await fetch('/api/payments/verify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ applicationId: id, status })
     })
-    location.reload()
+    if (res.ok) location.reload()
+    else setActionError(await res.text())
+  }
+
+  const recordRefund = async (id: string, maxAmount: number) => {
+    const entered = window.prompt('Refund amount in PHP', String(maxAmount))
+    if (entered === null) return
+    const res = await fetch('/api/payments/refund', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ applicationId: id, amount: Number(entered) }) })
+    if (res.ok) location.reload()
+    else setActionError(await res.text())
   }
 
   const rateVendor = async (id: string, rating: number, feedback: string) => {
-    await fetch(`/api/applications/${id}/rate`, {
+    const res = await fetch(`/api/applications/${id}/rate`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ rating, feedback })
     })
-    location.reload()
+    if (res.ok) location.reload()
+    else setActionError(await res.text())
   }
 
   return (
@@ -59,29 +76,29 @@ export default function ApplicationsPage() {
 
       {/* ── HEADER ── */}
       <div style={{
-        background: 'var(--ph-black)',
+        background: 'var(--ph-dark-panel)',
         padding: '24px 16px 20px',
         borderBottom: '2.5px solid var(--ph-black)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
       }}>
+        <div style={{ maxWidth: '568px', margin: '0 auto', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
         <div>
           <p style={{ color: 'var(--ph-green)', fontWeight: 700, fontSize: '0.7rem', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '4px' }}>
             Organizer
           </p>
-          <h1 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.6rem', color: 'var(--ph-white)', margin: 0 }}>
+          <h1 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.6rem', color: 'var(--on-dark-panel)', margin: 0 }}>
             Applications
           </h1>
         </div>
-        <button onClick={() => router.back()} className="ph-btn ph-btn-ghost" style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
+        <button onClick={() => router.push('/dashboard/organizer')} className="ph-btn ph-btn-ghost" style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
           <ArrowLeft size={14} /> Back
         </button>
+        </div>
       </div>
 
       <div style={{ padding: '20px 16px', maxWidth: '600px', margin: '0 auto' }}>
+        {actionError && <p role="alert" style={{ color: 'var(--ph-magenta-text)', marginBottom: '12px' }}>{actionError}</p>}
 
-        {applications.length === 0 ? (
+        {loading ? <p>Loading applications...</p> : applications.length === 0 ? (
           <div className="ph-card" style={{ padding: '32px', textAlign: 'center', background: 'var(--surface)' }}>
             <p style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '1.1rem', marginBottom: '8px' }}>No applications yet</p>
             <p style={{ fontSize: '0.85rem', opacity: 0.6 }}>When vendors apply, they will appear here.</p>
@@ -91,7 +108,7 @@ export default function ApplicationsPage() {
             {applications.map(app => {
               const profile = app.user?.vendorProfile
               const isExpanded = expanded === app.id
-              const canRate = app.status === 'APPROVED' && !app.organizerRating
+              const canRate = app.status === 'APPROVED' && app.event.status !== 'CANCELLED' && !app.organizerRating && eventEndTime(app.event.date, app.event.durationDays) < openedAt
 
               return (
                 <div key={app.id} className="ph-card" style={{ background: 'var(--surface)', padding: '16px' }}>
@@ -116,13 +133,14 @@ export default function ApplicationsPage() {
 
                       <div>
                         <p style={{ fontWeight: 800, fontSize: '1.1rem', margin: '0 0 2px' }}>{app.user.name}</p>
+                        <Link href={`/vendors/${app.userId}`} style={{ fontSize: '0.75rem' }}>Public profile</Link>
                         <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: 0 }}>{app.user.email}</p>
                         
                         {/* Tags */}
                         {profile?.productType && (
                           <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginTop: '6px' }}>
                             {profile.productType.split(',').map((tag: string) => (
-                              <span key={tag.trim()} style={{ background: 'var(--ph-lavender)', color: 'var(--ph-black)', padding: '2px 8px', borderRadius: '4px', fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase' }}>
+                              <span key={tag.trim()} style={{ background: 'var(--ph-lavender)', color: 'var(--ph-ink)', padding: '2px 8px', borderRadius: '4px', fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase' }}>
                                 {tag.trim()}
                               </span>
                             ))}
@@ -134,7 +152,7 @@ export default function ApplicationsPage() {
                           <span style={{
                             fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', padding: '2px 8px', borderRadius: '999px',
                             background: app.status === 'APPROVED' ? 'var(--ph-green)' : app.status === 'REJECTED' ? 'var(--ph-magenta)' : 'var(--ph-yellow)',
-                            color: app.status === 'REJECTED' ? 'white' : 'var(--ph-black)'
+                            color: app.status === 'REJECTED' ? 'var(--on-magenta)' : 'var(--ph-ink)'
                           }}>
                             {app.status}
                           </span>
@@ -162,7 +180,7 @@ export default function ApplicationsPage() {
                           <button onClick={() => updateStatus(app.id, 'APPROVED')} className="ph-btn ph-btn-primary" style={{ padding: '6px 10px', fontSize: '0.75rem', minWidth: 'auto' }}>
                             <Check size={14} /> Approve
                           </button>
-                          <button onClick={() => updateStatus(app.id, 'REJECTED')} className="ph-btn ph-btn-secondary" style={{ padding: '6px 10px', fontSize: '0.75rem', minWidth: 'auto', background: 'var(--ph-magenta)', color: 'white' }}>
+                          <button onClick={() => updateStatus(app.id, 'REJECTED')} className="ph-btn ph-btn-secondary" style={{ padding: '6px 10px', fontSize: '0.75rem', minWidth: 'auto' }}>
                             <X size={14} /> Reject
                           </button>
                         </div>
@@ -196,10 +214,27 @@ export default function ApplicationsPage() {
                           </div>
                         )}
                       </div>
+                      {profile.contactName && <p className="text-sm"><strong>Contact:</strong> {profile.contactName}</p>}
+                      {profile.contactPhone && <p className="text-sm"><strong>Mobile:</strong> <a href={`tel:${profile.contactPhone}`}>{profile.contactPhone}</a></p>}
+                      {profile.products && <p className="text-sm"><strong>Products:</strong> {profile.products}</p>}
+                      {!!profile.productImages?.length && <div className="flex flex-wrap gap-2">{profile.productImages.map(url => <img key={url} src={url} alt={`${profile.shopName} product`} className="h-20 w-20 rounded object-cover" />)}</div>}
+                      {profile.boothImage && <img src={profile.boothImage} alt={`${profile.shopName} booth`} className="max-h-48 rounded object-cover" />}
                     </div>
                   )}
 
+                  {(app.plannedProducts || app.setupNeeds?.length || app.setupNotes || app.documentUrl) && <div className="mt-4 space-y-2 border-t pt-3 text-sm">
+                    <strong>Event application</strong>
+                    {!!app.dates?.length && <p>Requested days: {app.dates.join(', ')}</p>}
+                    {app.category && <p>Category: {app.category}</p>}
+                    {app.plannedProducts && <p>Products for this event: {app.plannedProducts}</p>}
+                    {!!app.setupNeeds?.length && <p>Setup needs: {app.setupNeeds.join(', ')}</p>}
+                    {app.setupNotes && <p>Notes: {app.setupNotes}</p>}
+                    {app.documentUrl && <a href={app.documentUrl} target="_blank" rel="noopener noreferrer" className="underline">View {app.documentName || 'document'}</a>}
+                  </div>}
+                  {(app.status === 'PENDING' || app.status === 'WAITLISTED') && <div className="mt-4"><label htmlFor={`decision-${app.id}`} className="ph-label">Decision note (optional)</label><textarea id={`decision-${app.id}`} className="ph-input" maxLength={500} rows={2} placeholder="Reason or next step for this vendor" value={decisionNotes[app.id] ?? app.decisionNote ?? ''} onChange={e => setDecisionNotes(previous => ({ ...previous, [app.id]: e.target.value }))} />{app.status === 'WAITLISTED' && <button type="button" onClick={() => updateStatus(app.id, 'WAITLISTED')} className="ph-btn ph-btn-ghost mt-2">Save waitlist note</button>}</div>}
+
                   {/* PAYMENT SECTION */}
+                  {app.event.price > 0 && <Link href={`/payments/${app.id}`} className="mt-4 inline-block text-sm underline">View payment record</Link>}
                   {app.paymentProof && (
                     <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1.5px solid var(--border-color-soft)' }}>
                       <p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', margin: '0 0 8px', display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -216,7 +251,7 @@ export default function ApplicationsPage() {
                           <button onClick={() => verifyPayment(app.id, 'VERIFIED')} className="ph-btn ph-btn-primary" style={{ padding: '6px 12px', fontSize: '0.75rem', minWidth: 'auto' }}>
                             <CheckCircle size={14} /> Verify
                           </button>
-                          <button onClick={() => verifyPayment(app.id, 'REJECTED')} className="ph-btn ph-btn-secondary" style={{ padding: '6px 12px', fontSize: '0.75rem', minWidth: 'auto', background: 'var(--ph-magenta)', color: 'white' }}>
+                          <button onClick={() => verifyPayment(app.id, 'REJECTED')} className="ph-btn ph-btn-secondary" style={{ padding: '6px 12px', fontSize: '0.75rem', minWidth: 'auto' }}>
                             <XCircle size={14} /> Reject
                           </button>
                         </div>
@@ -226,8 +261,12 @@ export default function ApplicationsPage() {
                           <CheckCircle size={14} /> Payment verified
                         </p>
                       )}
+                      {app.paymentSubmittedAt && <p className="mt-2 text-sm">Submitted {new Date(app.paymentSubmittedAt).toLocaleString('en-PH')}{app.paymentReference && ` · Reference: ${app.paymentReference}`}</p>}
+                      {app.paymentVerifiedAt && <p className="mt-1 text-sm">Verified ₱{(app.paymentAmount ?? app.event.price).toLocaleString('en-PH')} on {new Date(app.paymentVerifiedAt).toLocaleString('en-PH')}</p>}
+                      {app.refundStatus && <p className="mt-1 text-sm">Refund: {app.refundStatus === 'PENDING' ? 'Pending' : `₱${(app.refundAmount || 0).toLocaleString('en-PH')} recorded`}</p>}
+                      {app.refundStatus === 'PENDING' && <button className="ph-btn ph-btn-secondary mt-2" onClick={() => recordRefund(app.id, app.paymentAmount ?? app.event.price)}>Record refund</button>}
                       {app.paymentStatus === 'REJECTED' && (
-                        <p style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--ph-magenta)', margin: 0, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <p style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--ph-magenta-text)', margin: 0, display: 'flex', alignItems: 'center', gap: '4px' }}>
                           <XCircle size={14} /> Payment rejected
                         </p>
                       )}
@@ -242,7 +281,7 @@ export default function ApplicationsPage() {
                       {app.organizerFeedback && <p style={{ fontSize: '0.85rem', margin: 0, color: 'var(--foreground)' }}>{app.organizerFeedback}</p>}
                     </div>
                   ) : canRate ? (
-                    <VendorRatingForm appId={app.id} onRate={(rating, feedback) => rateVendor(app.id, rating, feedback)} />
+                    <VendorRatingForm onRate={(rating, feedback) => rateVendor(app.id, rating, feedback)} />
                   ) : null}
 
                 </div>
@@ -264,7 +303,7 @@ export default function ApplicationsPage() {
   )
 }
 
-function VendorRatingForm({ appId, onRate }: { appId: string, onRate: (r: number, f: string) => void }) {
+function VendorRatingForm({ onRate }: { onRate: (r: number, f: string) => void }) {
   const [rating, setRating] = useState(0)
   const [feedback, setFeedback] = useState('')
 
@@ -277,7 +316,8 @@ function VendorRatingForm({ appId, onRate }: { appId: string, onRate: (r: number
             key={star}
             type="button"
             onClick={() => setRating(star)}
-            style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: '1.5rem', color: star <= rating ? 'var(--ph-orange)' : 'var(--border-color)' }}
+            aria-label={`Rate ${star} out of 5`}
+            style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: '1.5rem', color: star <= rating ? 'var(--ph-orange)' : 'var(--border-color-soft)' }}
           >
             ★
           </button>

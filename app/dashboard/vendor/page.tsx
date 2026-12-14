@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { getClientUser } from '@/lib/auth'
+import type { AnnouncementView, VendorApplication } from '@/lib/client-types'
 import {
   ShoppingBag, MessageCircle, CreditCard, MapPin,
   Clock, CheckCircle, XCircle, ChevronRight, History,
@@ -16,7 +17,7 @@ const STATUS_COLOR: Record<string, string> = {
 }
 const STATUS_TEXT: Record<string, string> = {
   APPROVED: '#0D0D0D',
-  REJECTED: 'white',
+  REJECTED: 'var(--on-magenta)',
   PENDING:  '#0D0D0D',
 }
 
@@ -37,33 +38,41 @@ const PAYMENT_ICON: Record<string, typeof Clock> = {
 type Tab = 'active' | 'history'
 
 export default function VendorDashboard() {
-  const [applications, setApplications]       = useState<any[]>([])
+  const [applications, setApplications]       = useState<VendorApplication[]>([])
   const [page, setPage]                       = useState(1)
   const [hasMore, setHasMore]                 = useState(false)
-  const [announcementsMap, setAnnouncementsMap] = useState<{ [key: string]: any[] }>({})
+  const [announcementsMap, setAnnouncementsMap] = useState<Record<string, AnnouncementView[]>>({})
   const [userName, setUserName]               = useState('')
   const [needsProfile, setNeedsProfile]       = useState(false)
   const [tab, setTab]                         = useState<Tab>('active')
-  const [proofInputs, setProofInputs]         = useState<Record<string, string>>({})
+  const [proofFiles, setProofFiles]           = useState<Record<string, File>>({})
+  const [paymentReferences, setPaymentReferences] = useState<Record<string, string>>({})
+  const [actionError, setActionError]         = useState('')
+  const [busyId, setBusyId]                   = useState<string | null>(null)
+  const [total, setTotal]                     = useState(0)
+  const [loading, setLoading]                 = useState(true)
 
   useEffect(() => {
     getClientUser().then(user => {
-      if (!user) return
+      if (!user || user.role !== 'VENDOR') { setActionError('Vendor sign-in required'); setLoading(false); return }
       setUserName(user.name || 'Vendor')
       const userId = user.userId
 
       fetch(`/api/vendor-profile?userId=${userId}`)
         .then(r => r.json())
-        .then(res => { if (!res.data || !res.data.description) setNeedsProfile(true) })
+        .then(res => { if (!res.data?.shopName || !res.data?.products) setNeedsProfile(true) })
 
-      fetch(`/api/applications/user/${userId}?page=${page}`)
-        .then(r => r.json())
+      fetch(`/api/applications/user/${userId}?page=${page}&tab=${tab}`)
+        .then(async r => { if (!r.ok) throw new Error(await r.text()); return r.json() })
         .then(res => {
           setApplications(res.data || [])
           setHasMore(res.hasMore)
+          setTotal(res.overallTotal)
         })
+        .catch(error => setActionError(error.message))
+        .finally(() => setLoading(false))
     })
-  }, [page])
+  }, [page, tab])
 
   useEffect(() => {
     applications.forEach(app => {
@@ -73,19 +82,31 @@ export default function VendorDashboard() {
     })
   }, [applications])
 
-  const now = new Date()
-  const activeApps  = applications.filter(a => new Date(a.event.date) >= now)
-  const historyApps = applications.filter(a => new Date(a.event.date) < now)
-  const displayed   = tab === 'active' ? activeApps : historyApps
+  const displayed = applications
 
   const uploadPayment = async (appId: string) => {
-    const url = proofInputs[appId]?.trim()
-    if (!url) return
-    await fetch('/api/payments/upload', {
+    const file = proofFiles[appId]
+    if (!file) return setActionError('Choose a payment image first')
+    const form = new FormData()
+    form.set('applicationId', appId)
+    form.set('file', file)
+    form.set('paymentReference', paymentReferences[appId] || '')
+    setBusyId(appId)
+    const res = await fetch('/api/payments/upload', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ applicationId: appId, paymentProof: url }),
+      body: form,
     })
+    setBusyId(null)
+    if (!res.ok) { setActionError(await res.text()); return }
+    location.reload()
+  }
+
+  const withdraw = async (appId: string, paid: boolean) => {
+    if (!window.confirm(paid ? 'Withdraw this application? Contact the organizer about your payment.' : 'Withdraw this application?')) return
+    setBusyId(appId)
+    const res = await fetch(`/api/applications/${appId}`, { method: 'DELETE' })
+    setBusyId(null)
+    if (!res.ok) { setActionError(await res.text()); return }
     location.reload()
   }
 
@@ -94,13 +115,14 @@ export default function VendorDashboard() {
 
       {/* ── HEADER ── */}
       <div style={{
-        background: 'var(--ph-black)',
+        background: 'var(--ph-dark-panel)',
         padding: '24px 16px 20px',
         borderBottom: '2.5px solid var(--ph-black)',
       }}>
+        <div style={{ maxWidth: '960px', margin: '0 auto' }}>
         <p style={{ color: 'var(--ph-blue)', fontWeight: 700, fontSize: '0.7rem', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '4px' }}>Vendor</p>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
-          <h1 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.8rem', color: 'var(--ph-white)', margin: 0 }}>
+        <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
+          <h1 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.8rem', color: 'var(--on-dark-panel)', margin: 0 }}>
             Hey, {userName.split(' ')[0]}! 👋
           </h1>
           <Link href="/dashboard/vendor/profile" className="ph-btn ph-btn-ghost" style={{ fontSize: '0.75rem', padding: '6px 12px', flexShrink: 0 }}>
@@ -108,19 +130,21 @@ export default function VendorDashboard() {
             Profile
           </Link>
         </div>
-        <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: '0.85rem', marginTop: '6px' }}>
-          {applications.length} total application{applications.length !== 1 ? 's' : ''}
+        <p style={{ color: 'var(--on-dark-panel)', fontSize: '0.85rem', marginTop: '6px' }}>
+          {total} total application{total !== 1 ? 's' : ''}
         </p>
+        </div>
       </div>
 
       {needsProfile && (
-        <div style={{ background: 'var(--ph-magenta)', color: 'white', padding: '12px 16px', textAlign: 'center', fontSize: '0.85rem', fontWeight: 700 }}>
+        <div style={{ background: 'var(--ph-magenta)', color: 'var(--on-magenta)', padding: '12px 16px', textAlign: 'center', fontSize: '0.85rem', fontWeight: 700 }}>
           Complete your profile to get approved faster —{' '}
           <Link href="/dashboard/vendor/profile" style={{ color: 'var(--ph-yellow)', textDecoration: 'underline' }}>Go to Profile →</Link>
         </div>
       )}
 
-      <div style={{ padding: '16px', maxWidth: '1200px', margin: '0 auto' }}>
+      <div style={{ padding: '16px', maxWidth: '992px', margin: '0 auto' }}>
+        {actionError && <p role="alert" style={{ color: 'var(--ph-magenta-text)', marginBottom: '12px' }}>{actionError}</p>}
 
         {/* Browse CTA */}
         <Link href="/dashboard/vendor/events" className="ph-card" style={{
@@ -129,10 +153,10 @@ export default function VendorDashboard() {
           background: 'var(--ph-magenta)',
         }}>
           <div>
-            <p style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1rem', color: 'white', margin: 0 }}>Browse Open Events</p>
-            <p style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.7)', margin: '2px 0 0' }}>Find your next market opportunity</p>
+            <p style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1rem', color: 'var(--on-magenta)', margin: 0 }}>Browse Open Events</p>
+            <p style={{ fontSize: '0.8rem', color: 'var(--on-magenta)', margin: '2px 0 0' }}>Find your next market opportunity</p>
           </div>
-          <ChevronRight size={22} color="white" />
+          <ChevronRight size={22} color="var(--on-magenta)" />
         </Link>
 
         {/* Tabs */}
@@ -140,7 +164,7 @@ export default function VendorDashboard() {
           {([['active', 'Active', LayoutDashboard], ['history', 'History', History]] as const).map(([value, label, Icon]) => (
             <button
               key={value}
-              onClick={() => setTab(value)}
+              onClick={() => { setLoading(true); setTab(value); setPage(1) }}
               style={{
                 flex: 1,
                 padding: '10px 12px',
@@ -152,7 +176,7 @@ export default function VendorDashboard() {
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '6px',
-                background: tab === value ? 'var(--ph-black)' : 'var(--surface)',
+                background: tab === value ? 'var(--ph-dark-panel)' : 'var(--surface)',
                 color: tab === value ? 'var(--ph-yellow)' : 'var(--foreground)',
                 transition: 'background 0.15s, color 0.15s',
                 borderRight: value === 'active' ? '2px solid var(--ph-black)' : 'none',
@@ -160,25 +184,16 @@ export default function VendorDashboard() {
             >
               <Icon size={14} />
               {label}
-              {value === 'history' && historyApps.length > 0 && (
-                <span style={{
-                  background: 'var(--ph-magenta)', color: 'white',
-                  borderRadius: '999px', padding: '1px 7px',
-                  fontSize: '0.65rem', fontWeight: 800,
-                }}>
-                  {historyApps.length}
-                </span>
-              )}
             </button>
           ))}
         </div>
 
         {/* Applications list */}
-        {displayed.length === 0 ? (
+        {loading ? <p>Loading applications...</p> : displayed.length === 0 ? (
           <div className="ph-card" style={{ padding: '32px', textAlign: 'center', background: 'var(--surface)' }}>
             <ShoppingBag size={40} strokeWidth={1.5} style={{ marginBottom: '12px', opacity: 0.3, display: 'block', margin: '0 auto 12px' }} />
             <p style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '1.1rem', marginBottom: '8px', color: 'var(--foreground)' }}>
-              {tab === 'active' ? 'No active applications' : 'No past events yet'}
+              {tab === 'active' ? 'No active applications' : 'No past or withdrawn applications'}
             </p>
             <p style={{ fontSize: '0.85rem', opacity: 0.6, marginBottom: '16px', color: 'var(--foreground)' }}>
               {tab === 'active' ? 'Browse events and apply for a booth!' : 'Events you\'ve participated in will appear here.'}
@@ -186,7 +201,7 @@ export default function VendorDashboard() {
             {tab === 'active' && <Link href="/dashboard/vendor/events" className="ph-btn ph-btn-primary">Browse Events</Link>}
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))', gap: '20px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 350px), 1fr))', gap: '20px' }}>
             {displayed.map(app => {
               const PayIcon = PAYMENT_ICON[app.paymentStatus] || CreditCard
               return (
@@ -239,10 +254,13 @@ export default function VendorDashboard() {
                           Booth #{app.booth.number}
                         </span>
                       )}
-                      {tab === 'history' && (
-                        <span className="ph-badge ph-badge-orange">Past Event</span>
-                      )}
+                      {app.status === 'WITHDRAWN' && app.paymentStatus === 'VERIFIED' && <span style={{ fontSize: '0.75rem' }}>Contact the organizer about your payment.</span>}
+                      {app.event.status === 'CANCELLED' && <span className="ph-badge ph-badge-magenta">Event cancelled</span>}
                     </div>
+
+                    {app.decisionNote && app.status !== 'PENDING' && <p className="mb-3 text-sm"><strong>Organizer note:</strong> {app.decisionNote}</p>}
+                    {!!app.dates?.length && <p className="mb-2 text-sm"><strong>Booked days:</strong> {app.dates.join(', ')}</p>}
+                    {!!app.bookings?.length && <p className="mb-2 text-sm"><strong>Booths:</strong> {app.bookings.map(booking => `${booking.date}: #${booking.number}${booking.checkedInAt ? ' (checked in)' : ''}`).join(' · ')}</p>}
 
                     {app.status === 'PENDING' && (
                       <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '5px' }}>
@@ -251,36 +269,31 @@ export default function VendorDashboard() {
                       </p>
                     )}
 
+                    {app.status === 'APPROVED' && app.event.price > 0 && app.paymentStatus !== 'VERIFIED' && app.event.paymentDetails && <div className="mb-3 rounded-lg border p-3 text-sm"><strong>Payment instructions</strong><p className="mt-1 whitespace-pre-wrap">{app.event.paymentDetails}</p>{app.event.paymentDeadline && <p className="mt-1">Pay by {app.event.paymentDeadline}</p>}</div>}
+
                     {/* Payment upload */}
-                    {app.paymentStatus === 'UNPAID' && app.status !== 'REJECTED' && (
+                    {(app.paymentStatus === 'UNPAID' || app.paymentStatus === 'REJECTED') && app.status === 'APPROVED' && app.event.status !== 'CANCELLED' && app.event.price > 0 && (
                       <div style={{ marginBottom: '12px' }}>
-                        <p style={{ fontSize: '0.75rem', fontWeight: 600, marginBottom: '6px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Upload Payment Proof</p>
+                        <label htmlFor={`reference-${app.id}`} className="ph-label">Payment reference (optional)</label><input id={`reference-${app.id}`} className="ph-input mb-2" maxLength={100} value={paymentReferences[app.id] || ''} onChange={e => setPaymentReferences(previous => ({ ...previous, [app.id]: e.target.value }))} placeholder="GCash or bank transaction ID" />
+                        <label htmlFor={`proof-${app.id}`} style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, marginBottom: '6px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Upload Payment Proof</label>
                         <div style={{ display: 'flex', gap: '6px' }}>
                           <input
-                            type="text"
+                            type="file"
+                            id={`proof-${app.id}`}
+                            accept="image/jpeg,image/png,image/webp"
                             className="ph-input"
-                            placeholder="Paste GCash screenshot URL..."
                             style={{ fontSize: '0.82rem', flex: 1 }}
-                            value={proofInputs[app.id] || ''}
-                            onChange={e => setProofInputs(prev => ({ ...prev, [app.id]: e.target.value }))}
+                            onChange={e => { const file = e.target.files?.[0]; if (file) setProofFiles(prev => ({ ...prev, [app.id]: file })) }}
                           />
                           <button
                             onClick={() => uploadPayment(app.id)}
+                            disabled={busyId === app.id}
                             className="ph-btn ph-btn-primary"
                             style={{ fontSize: '0.75rem', padding: '6px 12px', flexShrink: 0 }}
                           >
                             Upload
                           </button>
                         </div>
-                        {/* Proof preview */}
-                        {proofInputs[app.id]?.startsWith('http') && (
-                          <img
-                            src={proofInputs[app.id]}
-                            alt="Payment preview"
-                            style={{ marginTop: '8px', width: '100%', maxHeight: '120px', objectFit: 'cover', borderRadius: '8px', border: '2px solid var(--ph-black)' }}
-                            onError={e => { (e.target as HTMLImageElement).style.display = 'none' }}
-                          />
-                        )}
                       </div>
                     )}
 
@@ -298,6 +311,10 @@ export default function VendorDashboard() {
                         </a>
                       </div>
                     )}
+                    {app.paymentSubmittedAt && <p className="mb-2 text-sm">Submitted {new Date(app.paymentSubmittedAt).toLocaleString('en-PH')}{app.paymentReference && ` · Reference: ${app.paymentReference}`}</p>}
+                    {app.paymentVerifiedAt && <p className="mb-2 text-sm"><strong>Payment verified:</strong> ₱{(app.paymentAmount ?? app.event.price).toLocaleString('en-PH')} on {new Date(app.paymentVerifiedAt).toLocaleString('en-PH')}</p>}
+                    {app.refundStatus && <p className="mb-2 text-sm"><strong>Refund:</strong> {app.refundStatus === 'PENDING' ? 'Pending with organizer' : `₱${(app.refundAmount || 0).toLocaleString('en-PH')} recorded on ${new Date(app.refundAt || '').toLocaleString('en-PH')}`}</p>}
+                    {app.event.price > 0 && <Link href={`/payments/${app.id}`} className="mb-3 inline-block text-sm underline">View payment record</Link>}
 
                     {/* Announcements */}
                     {(announcementsMap[app.event.id]?.length ?? 0) > 0 && (
@@ -356,6 +373,9 @@ export default function VendorDashboard() {
                           Booth Map
                         </Link>
                       )}
+                      {tab === 'active' && ['PENDING', 'WAITLISTED', 'APPROVED'].includes(app.status) && (
+                        <button onClick={() => withdraw(app.id, app.paymentStatus === 'VERIFIED')} disabled={busyId === app.id} className="ph-btn ph-btn-ghost" style={{ fontSize: '0.8rem', padding: '7px 14px' }}>Withdraw</button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -367,9 +387,9 @@ export default function VendorDashboard() {
         {/* Pagination */}
         {(page > 1 || hasMore) && (
           <div style={{ display: 'flex', gap: '10px', marginTop: '16px', justifyContent: 'center' }}>
-            <button onClick={() => setPage(p => Math.max(p - 1, 1))} disabled={page === 1} className="ph-btn ph-btn-ghost" style={{ fontSize: '0.85rem' }}>← Prev</button>
+            <button onClick={() => { setLoading(true); setPage(p => Math.max(p - 1, 1)) }} disabled={page === 1} className="ph-btn ph-btn-ghost" style={{ fontSize: '0.85rem' }}>← Prev</button>
             <span style={{ display: 'flex', alignItems: 'center', fontWeight: 600, fontSize: '0.85rem', color: 'var(--foreground)' }}>Page {page}</span>
-            <button onClick={() => setPage(p => p + 1)} disabled={!hasMore} className="ph-btn ph-btn-ghost" style={{ fontSize: '0.85rem' }}>Next →</button>
+            <button onClick={() => { setLoading(true); setPage(p => p + 1) }} disabled={!hasMore} className="ph-btn ph-btn-ghost" style={{ fontSize: '0.85rem' }}>Next →</button>
           </div>
         )}
       </div>

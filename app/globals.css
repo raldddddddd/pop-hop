@@ -9,16 +9,28 @@
   /* Brand Colors */
   --ph-yellow:   #FFE034;
   --ph-green:    #3DDA55;
-  --ph-magenta:  #E8186D;
+  --ph-magenta:  #C81058;
+  --ph-magenta-text: var(--ph-magenta);
+  --ph-magenta-nav: #7C0D36;
   --ph-orange:   #FF6B2C;
   --ph-blue:     #7EC8E3;
   --ph-lavender: #C9B8FF;
+  --category-selected: #D8C6FF;
   --ph-black:    #3d3d3d;
   --ph-white:    #FAFAF5;
+  --on-magenta:  #ECE8DE;
+  --on-dark-panel: #D8D5CB;
+  --ph-ink:      #3d3d3d;
+  --ph-dark-panel: var(--ph-ink);
+  --auth-submit-bg: var(--ph-ink);
+  --auth-submit-fg: var(--on-magenta);
+  --role-selected-bg: var(--surface);
+  --role-selected-fg: var(--foreground);
+  --feedback-success: #166534;
 
   /* Semantic (60-30-10 rule) – Light Mode defaults */
   --background:  var(--ph-white);
-  --surface:     #FFFFFF;
+  --surface:     #F7F5EF;
   --foreground:  var(--ph-black);
   --surface-alt: rgba(0,0,0,0.04);
   --border-color-soft: rgba(0,0,0,0.12);
@@ -47,28 +59,47 @@
    DARK MODE
    ============================================= */
 [data-theme="dark"] {
-  --background:        #111111;
-  --surface:           #1A1A1A;
-  --foreground:        #F0EFE8;
-  --surface-alt:       rgba(255,255,255,0.06);
-  --border-color-soft: rgba(255,255,255,0.12);
-  --text-muted:        rgba(240,239,232,0.55);
-  --card-bg:           #1E1E1E;
-  --ph-black:          #F0EFE8;   /* flip black→cream for borders/text */
-  --ph-white:          #1E1E1E;   /* flip white→dark for card surfaces */
+  color-scheme: dark;
+  --ph-yellow:        #D6BA54;
+  --ph-green:         #77BF78;
+  --ph-magenta:       #A92658;
+  --ph-orange:        #DE8953;
+  --ph-blue:          #8BB9C9;
+  --ph-lavender:      #B9ABD5;
+  --category-selected: #B9ABD5;
+  --background:        #20201E;
+  --surface:           #2B2A27;
+  --foreground:        #D8D5CB;
+  --surface-alt:       #34332F;
+  --border-color-soft: #5C5A53;
+  --text-muted:        #B4B0A6;
+  --card-bg:           var(--surface);
+  --ph-black:          #89877E;
+  --ph-white:          var(--surface);
+  --ph-dark-panel:     #34332F;
+  --ph-magenta-text:  #F28FB4;
+  --auth-submit-bg:   var(--ph-green);
+  --auth-submit-fg:   var(--ph-ink);
+  --role-selected-bg: var(--ph-green);
+  --role-selected-fg: var(--ph-ink);
+  --feedback-success: #75DD8A;
+  --border-width:      1.5px;
+  --shadow-sm:  2px 2px 0 rgba(0,0,0,0.45);
+  --shadow-md:  3px 3px 0 rgba(0,0,0,0.45);
+  --shadow-lg:  4px 4px 0 rgba(0,0,0,0.45);
+}
 
-  /* keep brand colors vibrant in dark mode */
-  --ph-yellow:   #FFE034;
-  --ph-green:    #3DDA55;
-  --ph-magenta:  #E8186D;
-  --ph-orange:   #FF6B2C;
-  --ph-blue:     #7EC8E3;
-  --ph-lavender: #C9B8FF;
-
-  /* dark mode shadows use a lighter glow */
-  --shadow-sm:  3px 3px 0 rgba(240,239,232,0.35);
-  --shadow-md:  4px 4px 0 rgba(240,239,232,0.35);
-  --shadow-lg:  6px 6px 0 rgba(240,239,232,0.35);
+[data-theme="dark"] .ph-input {
+  background: var(--surface-alt);
+  box-shadow: none;
+}
+[data-theme="dark"] .ph-input:focus {
+  border-color: var(--ph-magenta-text);
+  box-shadow: 0 0 0 2px rgba(255,107,165,0.25);
+}
+[data-theme="dark"] .ph-theme-toggle-btn.active {
+  background: var(--foreground);
+  color: var(--background);
 }
 
 /* =============================================
@@ -188,9 +219,9 @@ h1, h2, h3, h4 {
   box-shadow: none;
 }
 
-.ph-btn-primary   { background: var(--ph-green);   color: var(--ph-black); }
-.ph-btn-secondary { background: var(--ph-magenta); color: #FAFAF5; }
-.ph-btn-accent    { background: var(--ph-orange);  color: #FAFAF5; }
+.ph-btn-primary   { background: var(--ph-green);   color: var(--ph-ink); }
+.ph-btn-secondary { background: var(--ph-magenta); color: var(--on-magenta); }
+.ph-btn-accent    { background: var(--ph-orange);  color: #242424; }
 .ph-btn-ghost     { background: var(--surface);    color: var(--foreground); border-color: var(--ph-black); }
 
 .ph-btn:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-md); }
@@ -206,12 +237,12 @@ h1, h2, h3, h4 {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-.ph-badge-green   { background: var(--ph-green);   color: var(--ph-black); }
-.ph-badge-magenta { background: var(--ph-magenta); color: #FAFAF5; }
-.ph-badge-blue    { background: var(--ph-blue);    color: var(--ph-black); }
-.ph-badge-yellow  { background: var(--ph-yellow);  color: var(--ph-black); }
-.ph-badge-orange  { background: var(--ph-orange);  color: #FAFAF5; }
-.ph-badge-lavender{ background: var(--ph-lavender);color: var(--ph-black); }
+.ph-badge-green   { background: var(--ph-green);   color: var(--ph-ink); }
+.ph-badge-magenta { background: var(--ph-magenta); color: var(--on-magenta); }
+.ph-badge-blue    { background: var(--ph-blue);    color: var(--ph-ink); }
+.ph-badge-yellow  { background: var(--ph-yellow);  color: var(--ph-ink); }
+.ph-badge-orange  { background: var(--ph-orange);  color: #242424; }
+.ph-badge-lavender{ background: var(--ph-lavender);color: var(--ph-ink); }
 
 /* --- LOGO PILL --- */
 .ph-logo-pill {
@@ -225,6 +256,7 @@ h1, h2, h3, h4 {
   font-size: 1.5rem;
   font-weight: 800;
   letter-spacing: -0.02em;
+  color: var(--ph-ink);
   box-shadow: var(--shadow-sm);
 }
 

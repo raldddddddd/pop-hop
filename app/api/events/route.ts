@@ -1,16 +1,10 @@
-export const dynamic = 'force-dynamic'
-
-import { prisma } from '@/lib/prisma'
+import { readStore } from '@/lib/local-store'
+import { eventDays, isEventCurrent, isTodayOrLaterInManila } from '@/lib/event-time'
 
 export async function GET() {
-  try {
-    const events = await prisma.event.findMany({
-      where: { status: 'PUBLISHED' },
-      orderBy: { createdAt: 'desc' }
-    })
-
-    return Response.json(events)
-  } catch (error: any) {
-    return new Response(error.message, { status: 500 })
-  }
+  const store = await readStore()
+  return Response.json(store.events.filter(e => e.status === 'PUBLISHED' && isEventCurrent(e)).sort((a, b) => a.date.localeCompare(b.date)).map(event => {
+    const availability = eventDays(event).map(date => event.boothLimit - store.applications.filter(application => application.eventId === event.id && application.status === 'APPROVED' && (application.dates || eventDays(event)).includes(date)).length)
+    return { ...event, paymentDetails: undefined, availableBooths: Math.max(0, ...availability), applicationsOpen: !event.applicationDeadline || isTodayOrLaterInManila(event.applicationDeadline) }
+  }))
 }

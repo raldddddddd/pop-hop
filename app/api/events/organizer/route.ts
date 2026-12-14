@@ -1,39 +1,10 @@
-import { prisma } from '@/lib/prisma'
-import { getUserFromServer } from '@/lib/auth-server'
+import { requireUser, responseError } from '@/lib/api'
+import { eventView, manages, readStore } from '@/lib/local-store'
 
 export async function GET() {
   try {
-    const user = await getUserFromServer()
-    if (!user || user.role !== 'ORGANIZER') {
-      return new Response('Unauthorized', { status: 401 })
-    }
-
-    const events = await prisma.event.findMany({
-      where: {
-        OR: [
-          { organizerId: user.userId },
-          { collaborators: { some: { id: user.userId } } }
-        ]
-      },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        applications: {
-          select: {
-            status: true,
-            paymentStatus: true
-          }
-        },
-        _count: {
-          select: { applications: true }
-        },
-        collaborators: {
-          select: { id: true, name: true, email: true }
-        }
-      }
-    })
-
-    return Response.json(events)
-  } catch (error: any) {
-    return new Response(error.message, { status: 500 })
-  }
+    const user = await requireUser('ORGANIZER')
+    const store = await readStore()
+    return Response.json(store.events.filter(e => manages(e, user)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(e => eventView(store, e)))
+  } catch (error) { return responseError(error) }
 }

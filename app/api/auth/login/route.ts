@@ -1,5 +1,6 @@
 import { loginUser } from '@/services/auth.service'
 import { cookies } from 'next/headers'
+import { responseError } from '@/lib/api'
 
 export async function POST(req: Request) {
   try {
@@ -17,7 +18,7 @@ export async function POST(req: Request) {
     })
 
     return Response.json({ user: result.user })
-  } catch (error: any) {
-    return new Response(error.message, { status: 400 })
+  } catch (error) {
+    return responseError(error)
   }
 }

@@ -1,47 +1,29 @@
-import { NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
+import { ApiError, requireChatPair, requireUser, responseError } from '@/lib/api'
+import { changeStore, readStore } from '@/lib/local-store'
 
-export async function GET(
-  req: Request,
-  { params }: { params: Promise<{ eventId: string; otherUserId: string }> }
-) {
+type Context = { params: Promise<{ eventId: string; otherUserId: string }> }
+
+export async function GET(req: Request, { params }: Context) {
   try {
-    const { searchParams } = new URL(req.url)
-    const currentUserId = searchParams.get('currentUserId')
+    const user = await requireUser()
+    const requestedId = new URL(req.url).searchParams.get('currentUserId')
+    if (requestedId && requestedId !== user.userId) throw new ApiError('Forbidden', 403)
     const { eventId, otherUserId } = await params
+    const store = await readStore()
+    requireChatPair(store, eventId, user.userId, otherUserId)
+    const data = store.messages.filter(m => m.eventId === eventId && ((m.senderId === user.userId && m.receiverId === otherUserId) || (m.senderId === otherUserId && m.receiverId === user.userId))).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(m => ({ ...m, sender: { name: store.users.find(u => u.id === m.senderId)?.name || 'User' } }))
+    return Response.json({ data })
+  } catch (error) { return responseError(error) }
+}
 
-    if (!currentUserId || !eventId || !otherUserId) {
-      return NextResponse.json(
-        { error: 'Missing required parameters' },
-        { status: 400 }
-      )
-    }
-
-    // Fetch messages where either (sender is currentUser and receiver is otherUser) OR (sender is otherUser and receiver is currentUser)
-    const messages = await prisma.message.findMany({
-      where: {
-        eventId,
-        OR: [
-          { senderId: currentUserId, receiverId: otherUserId },
-          { senderId: otherUserId, receiverId: currentUserId }
-        ]
-      },
-      orderBy: {
-        createdAt: 'asc' // Oldest to newest
-      },
-      include: {
-        sender: {
-          select: { name: true, role: true }
-        }
-      }
+export async function PATCH(_req: Request, { params }: Context) {
+  try {
+    const user = await requireUser()
+    const { eventId, otherUserId } = await params
+    await changeStore(store => {
+      requireChatPair(store, eventId, user.userId, otherUserId)
+      for (const message of store.messages) if (message.eventId === eventId && message.senderId === otherUserId && message.receiverId === user.userId) message.read = true
     })
-
-    return NextResponse.json({ data: messages })
-  } catch (error) {
-    console.error('Fetch messages error:', error)
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    )
-  }
+    return Response.json({ success: true })
+  } catch (error) { return responseError(error) }
 }

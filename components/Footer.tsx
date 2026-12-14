@@ -25,7 +25,7 @@ const FOOTER_LINKS = {
   ],
   contact: [
     { label: 'Email Support',   href: 'mailto:support@pophop.ph',                         icon: Mail },
-    { label: 'Report an Issue', href: 'https://github.com/raldddddddddd/pop-hop/issues',  icon: ExternalLink },
+    { label: 'Report an Issue', href: 'https://github.com/raldddddddd/pop-hop/issues',  icon: ExternalLink },
   ],
 }
 

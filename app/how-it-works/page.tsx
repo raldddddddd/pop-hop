@@ -13,7 +13,7 @@ export default function HowItWorksPage() {
 
       {/* Header */}
       <div style={{
-        background: 'var(--ph-black)',
+        background: 'var(--ph-dark-panel)',
         padding: '60px 24px',
         borderBottom: '2.5px solid var(--ph-black)',
         textAlign: 'center',
@@ -28,7 +28,7 @@ export default function HowItWorksPage() {
           How Pop Hop Works
         </h1>
         <p style={{ color: 'rgba(250,250,245,0.7)', fontSize: '1.05rem', maxWidth: '600px', margin: '0 auto', lineHeight: 1.6 }}>
-          We make organizing and joining flea markets in Angeles City seamless. Whether you're running the show or selling your goods, here's what to expect.
+          We make organizing and joining flea markets in Angeles City seamless. Whether you&apos;re running the show or selling your goods, here&apos;s what to expect.
         </p>
       </div>
 
@@ -37,13 +37,13 @@ export default function HowItWorksPage() {
         {/* --- VENDORS SECTION --- */}
         <section style={{ marginBottom: '64px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '32px' }}>
-            <span style={{ background: 'var(--ph-blue)', color: 'var(--ph-black)', fontWeight: 800, fontSize: '1.2rem', width: '40px', height: '40px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', border: '2px solid var(--ph-black)' }}>V</span>
+            <span style={{ background: 'var(--ph-blue)', color: 'var(--ph-ink)', fontWeight: 800, fontSize: '1.2rem', width: '40px', height: '40px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', border: '2px solid var(--ph-black)' }}>V</span>
             <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '2rem', margin: 0 }}>For Vendors</h2>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '20px' }}>
             {[
-              { title: '1. Create a Profile', desc: 'Sign up and tell us about your brand. Upload a logo, set your product categories (Thrift, Food, etc.), and link your socials.' },
+              { title: '1. Create a Profile', desc: 'Sign up, add your shop name and image URL, choose your product categories, and add your socials.' },
               { title: '2. Find Events', desc: 'Browse upcoming open flea markets. Check the dates, booth fees, and locations. When you find one you like, click Apply.' },
               { title: '3. Get Approved', desc: 'Organizers review applications. Once approved, upload your GCash payment screenshot right from your dashboard.' },
               { title: '4. Get Your Booth', desc: 'Organizers will assign you a booth number. You can check the live Booth Map to see your exact location!' },
@@ -60,7 +60,7 @@ export default function HowItWorksPage() {
         {/* --- ORGANIZERS SECTION --- */}
         <section style={{ marginBottom: '64px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '32px' }}>
-            <span style={{ background: 'var(--ph-magenta)', color: 'white', fontWeight: 800, fontSize: '1.2rem', width: '40px', height: '40px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', border: '2px solid var(--ph-black)' }}>O</span>
+            <span style={{ background: 'var(--ph-magenta)', color: 'var(--on-magenta)', fontWeight: 800, fontSize: '1.2rem', width: '40px', height: '40px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', border: '2px solid var(--ph-black)' }}>O</span>
             <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '2rem', margin: 0 }}>For Organizers</h2>
           </div>
 
@@ -93,7 +93,7 @@ export default function HowItWorksPage() {
 
         <div style={{ marginTop: '64px', textAlign: 'center' }}>
           <p style={{ fontWeight: 700, fontSize: '1.1rem', marginBottom: '16px' }}>Ready to get started?</p>
-          <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', justifyContent: 'center' }}>
             <Link href="/register?role=VENDOR" className="ph-btn ph-btn-primary">Join as Vendor</Link>
             <Link href="/register?role=ORGANIZER" className="ph-btn ph-btn-secondary">Join as Organizer</Link>
           </div>

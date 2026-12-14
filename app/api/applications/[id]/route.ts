@@ -1,72 +1,57 @@
-import { prisma } from "@/lib/prisma"
-import { ApplicationStatus } from "@prisma/client"
+import { ApiError, requireEvent, requireUser, responseError } from '@/lib/api'
+import { changeStore, notify, promoteWaitlist } from '@/lib/local-store'
+import { eventDays, isEventCurrent } from '@/lib/event-time'
 
-export async function PATCH(req: Request) {
+export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const url = new URL(req.url)
-    const id = url.pathname.split("/").pop()
-
-    if (!id) {
-      return new Response("Missing ID", { status: 400 })
-    }
-
-    const body = await req.json()
-    const { status } = body
-
-    if (!["APPROVED", "REJECTED"].includes(status)) {
-      return new Response("Invalid status", { status: 400 })
-    }
-
-    const application = await prisma.application.findUnique({
-      where: { id },
-      include: { event: true }
-    })
-    if (!application) return new Response("Not found", { status: 404 })
-
-    const updated = await prisma.application.update({
-      where: { id },
-      data: {
-        status: ApplicationStatus[status as keyof typeof ApplicationStatus]
-      }
-    })
-
-    // If a slot opened up, notify waitlisted users
-    if (status === 'REJECTED') {
-      const approvedCount = await prisma.application.count({
-        where: { eventId: application.eventId, status: 'APPROVED' }
-      })
-
-      if (approvedCount < application.event.boothLimit) {
-        // Find oldest waitlisted
-        const waitlisted = await prisma.application.findFirst({
-          where: { eventId: application.eventId, status: 'WAITLISTED' },
-          orderBy: { createdAt: 'asc' }
-        })
-
-        if (waitlisted) {
-          // Auto-move them to PENDING or just message them
-          // Let's send them a message!
-          await prisma.message.create({
-            data: {
-              eventId: application.eventId,
-              senderId: application.event.organizerId,
-              receiverId: waitlisted.userId,
-              content: `Good news! A booth slot has opened up for ${application.event.title}. Please check your application status as you have been moved from the waitlist.`
-            }
-          })
-          
-          // Optionally, automatically move them to PENDING so they can be approved
-          await prisma.application.update({
-            where: { id: waitlisted.id },
-            data: { status: 'PENDING' }
-          })
+    const user = await requireUser('ORGANIZER')
+    const { status, decisionNote } = await req.json()
+    if (status !== 'APPROVED' && status !== 'REJECTED' && status !== 'WAITLISTED') throw new ApiError('Invalid status')
+    if (decisionNote !== undefined && (typeof decisionNote !== 'string' || decisionNote.length > 500)) throw new ApiError('Decision note must be under 500 characters')
+    const { id } = await params
+    const application = await changeStore(store => {
+      const application = store.applications.find(a => a.id === id)
+      if (!application) throw new ApiError('Application not found', 404)
+      const event = requireEvent(store, application.eventId, user)
+      if (event.status === 'CANCELLED') throw new ApiError('Event is cancelled')
+      if (status === 'WAITLISTED' ? application.status !== 'WAITLISTED' : application.status !== 'PENDING') throw new ApiError('Only pending applications can be reviewed')
+      if (status === 'APPROVED' && (application.dates || eventDays(event)).some(date => store.applications.filter(a => a.eventId === event.id && a.status === 'APPROVED' && (a.dates || eventDays(event)).includes(date)).length >= event.boothLimit)) throw new ApiError('No booths remain on one of the selected days')
+      application.status = status
+      application.decisionNote = (decisionNote || '').trim()
+      if (status === 'APPROVED') {
+        for (const other of store.applications) if (other.eventId === event.id && other.status === 'PENDING' && (other.dates || eventDays(event)).some(date => store.applications.filter(a => a.eventId === event.id && a.status === 'APPROVED' && (a.dates || eventDays(event)).includes(date)).length >= event.boothLimit)) {
+          other.status = 'WAITLISTED'
+          notify(store, other.userId, 'Application waitlisted', `${event.title}: Available booths are filled for one of your selected days.`, '/dashboard/vendor')
         }
       }
-    }
+      if (status === 'REJECTED') promoteWaitlist(store, event.id)
+      notify(store, application.userId, `Application ${status.toLowerCase()}`, `${event.title}: ${application.decisionNote || `Your application is ${status.toLowerCase()}.`}`, '/dashboard/vendor')
+      return application
+    })
+    return Response.json(application)
+  } catch (error) { return responseError(error) }
+}
 
-    return Response.json(updated)
-
-  } catch (error) {
-    return new Response("Failed to update application", { status: 500 })
-  }
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const user = await requireUser('VENDOR')
+    const { id } = await params
+    const application = await changeStore(store => {
+      const application = store.applications.find(a => a.id === id)
+      if (!application) throw new ApiError('Application not found', 404)
+      if (application.userId !== user.userId) throw new ApiError('Forbidden', 403)
+      if (application.status === 'WITHDRAWN' || application.status === 'REJECTED') throw new ApiError('Application is already closed')
+      const event = store.events.find(e => e.id === application.eventId)
+      if (!event || event.status === 'CANCELLED' || !isEventCurrent(event)) throw new ApiError('This event is no longer open for withdrawals')
+      const wasApproved = application.status === 'APPROVED'
+      application.status = 'WITHDRAWN'
+      store.bookings = store.bookings.filter(b => b.eventId !== application.eventId || b.userId !== application.userId)
+      application.boothId = null
+      if (application.paymentStatus === 'VERIFIED') application.refundStatus = 'PENDING'
+      notify(store, event.organizerId, 'Vendor withdrew', `${store.users.find(u => u.id === application.userId)?.name || 'A vendor'} withdrew from ${event.title}.${application.refundStatus ? ' Review the payment refund.' : ''}`, `/dashboard/organizer/applications/${event.id}`)
+      if (wasApproved) promoteWaitlist(store, application.eventId)
+      return application
+    })
+    return Response.json(application)
+  } catch (error) { return responseError(error) }
 }

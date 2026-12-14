@@ -1,9 +1,5 @@
 import { PrismaClient } from '@prisma/client'
 
-const globalForPrisma = global as unknown as { prisma: PrismaClient }
-
-export const prisma =
-  globalForPrisma.prisma ||
-  new PrismaClient()
-
-if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma
+const globalForPrisma = globalThis as typeof globalThis & { popHopPrisma?: PrismaClient }
+export const prisma = globalForPrisma.popHopPrisma ?? new PrismaClient()
+if (process.env.NODE_ENV !== 'production') globalForPrisma.popHopPrisma = prisma

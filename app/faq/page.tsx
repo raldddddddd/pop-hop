@@ -23,7 +23,7 @@ const FAQS = [
       },
       {
         q: 'How do I pay for my booth?',
-        a: 'Once approved, an "Upload Payment Proof" field will appear on your application card. Paste the URL of your GCash screenshot or payment confirmation. The organizer will verify it.',
+        a: 'Once approved, choose a JPG, PNG, or WebP image of your payment confirmation on your application card. The organizer will verify it.',
       },
       {
         q: 'Can I see which booth I was assigned?',
@@ -87,7 +87,7 @@ export default function FAQPage() {
 
       {/* Header */}
       <div style={{
-        background: 'var(--ph-black)',
+        background: 'var(--ph-dark-panel)',
         padding: '40px 24px 32px',
         borderBottom: '2.5px solid var(--ph-black)',
         textAlign: 'center',
