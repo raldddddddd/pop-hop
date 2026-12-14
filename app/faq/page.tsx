@@ -23,11 +23,11 @@ const FAQS = [
       },
       {
         q: 'How do I pay for my booth?',
-        a: 'Once approved, choose a JPG, PNG, or WebP image of your payment confirmation on your application card. The organizer will verify it.',
+        a: 'Once approved, choose your spaces on the floor plan if the event has one. Pay the displayed booth fees directly to the organizer, then upload a JPG, PNG, or WebP proof from your application card by the payment deadline.',
       },
       {
         q: 'Can I see which booth I was assigned?',
-        a: 'Yes! After the organizer assigns you a booth, your application card will display your booth number (e.g., "Booth #5").',
+        a: 'Yes. If the organizer uploaded a floor plan, you can reserve an available booth after approval. Organizers can also assign booths. Your application card shows the booth number for each day.',
       },
       {
         q: 'What product categories can I list?',
@@ -41,7 +41,7 @@ const FAQS = [
     items: [
       {
         q: 'How do I create a new event?',
-        a: 'From your organizer dashboard, click "+ New Event." Fill in the event title, date, location, booth limit, and price per booth. Save as Draft or Publish immediately.',
+        a: 'From your organizer dashboard, click "+ New Event." Fill in the event details and default booth fee. Upload a floor plan to set each booth\'s type, amenities, and daily price. A new event starts as a draft.',
       },
       {
         q: 'How do I approve or reject vendor applications?',

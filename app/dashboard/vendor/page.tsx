@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { getClientUser } from '@/lib/auth'
 import type { AnnouncementView, VendorApplication } from '@/lib/client-types'
+import { eventDays, isTodayOrLaterInManila } from '@/lib/event-time'
 import {
   ShoppingBag, MessageCircle, CreditCard, MapPin,
   Clock, CheckCircle, XCircle, ChevronRight, History,
@@ -49,6 +50,8 @@ export default function VendorDashboard() {
   const [paymentReferences, setPaymentReferences] = useState<Record<string, string>>({})
   const [actionError, setActionError]         = useState('')
   const [busyId, setBusyId]                   = useState<string | null>(null)
+  const [busyLabel, setBusyLabel]             = useState('')
+  const [dateChoices, setDateChoices]         = useState<Record<string, string[]>>({})
   const [total, setTotal]                     = useState(0)
   const [loading, setLoading]                 = useState(true)
 
@@ -91,23 +94,31 @@ export default function VendorDashboard() {
     form.set('applicationId', appId)
     form.set('file', file)
     form.set('paymentReference', paymentReferences[appId] || '')
-    setBusyId(appId)
-    const res = await fetch('/api/payments/upload', {
-      method: 'POST',
-      body: form,
-    })
-    setBusyId(null)
-    if (!res.ok) { setActionError(await res.text()); return }
-    location.reload()
+    setBusyId(appId); setBusyLabel('Uploading payment proof…'); setActionError('')
+    try {
+      const res = await fetch('/api/payments/upload', { method: 'POST', body: form })
+      if (!res.ok) throw new Error(await res.text())
+      location.reload()
+    } catch (error) { setActionError((error as Error).message); setBusyId(null) }
   }
 
   const withdraw = async (appId: string, paid: boolean) => {
     if (!window.confirm(paid ? 'Withdraw this application? Contact the organizer about your payment.' : 'Withdraw this application?')) return
-    setBusyId(appId)
-    const res = await fetch(`/api/applications/${appId}`, { method: 'DELETE' })
-    setBusyId(null)
-    if (!res.ok) { setActionError(await res.text()); return }
-    location.reload()
+    setBusyId(appId); setBusyLabel('Withdrawing application…'); setActionError('')
+    try {
+      const res = await fetch(`/api/applications/${appId}`, { method: 'DELETE' })
+      if (!res.ok) throw new Error(await res.text())
+      location.reload()
+    } catch (error) { setActionError((error as Error).message); setBusyId(null) }
+  }
+
+  const requestDates = async (app: VendorApplication) => {
+    setBusyId(app.id); setBusyLabel('Sending date request…'); setActionError('')
+    try {
+      const res = await fetch(`/api/applications/${app.id}/dates`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dates: dateChoices[app.id] || app.dates || eventDays(app.event) }) })
+      if (!res.ok) throw new Error(await res.text())
+      location.reload()
+    } catch (error) { setActionError((error as Error).message); setBusyId(null) }
   }
 
   return (
@@ -122,8 +133,8 @@ export default function VendorDashboard() {
         <div style={{ maxWidth: '960px', margin: '0 auto' }}>
         <p style={{ color: 'var(--ph-blue)', fontWeight: 700, fontSize: '0.7rem', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '4px' }}>Vendor</p>
         <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
-          <h1 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.8rem', color: 'var(--on-dark-panel)', margin: 0 }}>
-            Hey, {userName.split(' ')[0]}! 👋
+          <h1 style={{ fontFamily: 'var(--font-brand)', fontWeight: 800, fontSize: '1.8rem', color: 'var(--on-dark-panel)', margin: 0 }}>
+            Hey, {userName.split(' ')[0]}!
           </h1>
           <Link href="/dashboard/vendor/profile" className="ph-btn ph-btn-ghost" style={{ fontSize: '0.75rem', padding: '6px 12px', flexShrink: 0 }}>
             <ShoppingBag size={13} />
@@ -204,8 +215,11 @@ export default function VendorDashboard() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 350px), 1fr))', gap: '20px' }}>
             {displayed.map(app => {
               const PayIcon = PAYMENT_ICON[app.paymentStatus] || CreditCard
+              const selectedDays = dateChoices[app.id] || app.dates || eventDays(app.event)
+              const allBoothsChosen = !app.event.floorPlanUrl || (app.dates || eventDays(app.event)).every(day => app.bookings.some(booking => booking.date === day))
               return (
                 <div key={app.id} className="ph-card" style={{ padding: '0', overflow: 'hidden', background: 'var(--surface)' }}>
+                  <div role="status" className="px-4 text-sm">{busyId === app.id && <p className="pt-3">{busyLabel}</p>}</div>
 
                   {app.event.imageUrl && (
                     <img src={app.event.imageUrl} alt={app.event.title}
@@ -261,6 +275,10 @@ export default function VendorDashboard() {
                     {app.decisionNote && app.status !== 'PENDING' && <p className="mb-3 text-sm"><strong>Organizer note:</strong> {app.decisionNote}</p>}
                     {!!app.dates?.length && <p className="mb-2 text-sm"><strong>Booked days:</strong> {app.dates.join(', ')}</p>}
                     {!!app.bookings?.length && <p className="mb-2 text-sm"><strong>Booths:</strong> {app.bookings.map(booking => `${booking.date}: #${booking.number}${booking.checkedInAt ? ' (checked in)' : ''}`).join(' · ')}</p>}
+                    {app.status === 'APPROVED' && app.event.floorPlanUrl && !allBoothsChosen && <Link href={`/booth-map?eventId=${app.event.id}`} className="mb-3 inline-block text-sm underline">Choose booths for your days</Link>}
+                    {app.status === 'APPROVED' && (app.balanceDue > 0 || !allBoothsChosen) && (app.paymentDueDate || app.event.paymentDeadline) && <p className="mb-2 text-sm"><strong>Reserve and submit payment proof by:</strong> {app.paymentDueDate || app.event.paymentDeadline}</p>}
+                    {app.status === 'APPROVED' && app.balanceDue > 0 && <p className="mb-2 text-sm"><strong>Amount still due:</strong> ₱{app.balanceDue.toLocaleString('en-PH')}</p>}
+                    {app.requestedDates ? <p className="mb-3 text-sm">Date change awaiting organizer review: {app.requestedDates.join(', ')}</p> : (app.status === 'PENDING' || app.status === 'WAITLISTED' || app.status === 'APPROVED') && eventDays(app.event).length > 1 && app.event.status !== 'CANCELLED' && <details className="mb-3 text-sm"><summary className="cursor-pointer font-semibold">Request different days</summary><div className="mt-2 space-y-2">{eventDays(app.event).map(day => <label key={day} className="flex items-center gap-2"><input type="checkbox" checked={selectedDays.includes(day)} disabled={!isTodayOrLaterInManila(day)} onChange={event => setDateChoices(previous => ({ ...previous, [app.id]: event.target.checked ? [...selectedDays, day].sort() : selectedDays.filter(item => item !== day) }))} />{day}</label>)}<button className="ph-btn ph-btn-secondary" disabled={Boolean(busyId) || selectedDays.length === 0} onClick={() => requestDates(app)}>{busyId === app.id ? 'Sending…' : 'Send request'}</button></div></details>}
 
                     {app.status === 'PENDING' && (
                       <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '5px' }}>
@@ -269,10 +287,10 @@ export default function VendorDashboard() {
                       </p>
                     )}
 
-                    {app.status === 'APPROVED' && app.event.price > 0 && app.paymentStatus !== 'VERIFIED' && app.event.paymentDetails && <div className="mb-3 rounded-lg border p-3 text-sm"><strong>Payment instructions</strong><p className="mt-1 whitespace-pre-wrap">{app.event.paymentDetails}</p>{app.event.paymentDeadline && <p className="mt-1">Pay by {app.event.paymentDeadline}</p>}</div>}
+                    {app.status === 'APPROVED' && app.balanceDue > 0 && app.event.paymentDetails && <div className="mb-3 rounded-lg border p-3 text-sm"><strong>Payment instructions</strong><p className="mt-1 whitespace-pre-wrap">{app.event.paymentDetails}</p></div>}
 
                     {/* Payment upload */}
-                    {(app.paymentStatus === 'UNPAID' || app.paymentStatus === 'REJECTED') && app.status === 'APPROVED' && app.event.status !== 'CANCELLED' && app.event.price > 0 && (
+                    {app.paymentStatus !== 'PENDING' && app.status === 'APPROVED' && app.event.status !== 'CANCELLED' && app.balanceDue > 0 && allBoothsChosen && (
                       <div style={{ marginBottom: '12px' }}>
                         <label htmlFor={`reference-${app.id}`} className="ph-label">Payment reference (optional)</label><input id={`reference-${app.id}`} className="ph-input mb-2" maxLength={100} value={paymentReferences[app.id] || ''} onChange={e => setPaymentReferences(previous => ({ ...previous, [app.id]: e.target.value }))} placeholder="GCash or bank transaction ID" />
                         <label htmlFor={`proof-${app.id}`} style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, marginBottom: '6px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Upload Payment Proof</label>
@@ -287,11 +305,11 @@ export default function VendorDashboard() {
                           />
                           <button
                             onClick={() => uploadPayment(app.id)}
-                            disabled={busyId === app.id}
+                            disabled={Boolean(busyId)}
                             className="ph-btn ph-btn-primary"
                             style={{ fontSize: '0.75rem', padding: '6px 12px', flexShrink: 0 }}
                           >
-                            Upload
+                            {busyId === app.id ? 'Uploading…' : 'Upload'}
                           </button>
                         </div>
                       </div>
@@ -314,7 +332,7 @@ export default function VendorDashboard() {
                     {app.paymentSubmittedAt && <p className="mb-2 text-sm">Submitted {new Date(app.paymentSubmittedAt).toLocaleString('en-PH')}{app.paymentReference && ` · Reference: ${app.paymentReference}`}</p>}
                     {app.paymentVerifiedAt && <p className="mb-2 text-sm"><strong>Payment verified:</strong> ₱{(app.paymentAmount ?? app.event.price).toLocaleString('en-PH')} on {new Date(app.paymentVerifiedAt).toLocaleString('en-PH')}</p>}
                     {app.refundStatus && <p className="mb-2 text-sm"><strong>Refund:</strong> {app.refundStatus === 'PENDING' ? 'Pending with organizer' : `₱${(app.refundAmount || 0).toLocaleString('en-PH')} recorded on ${new Date(app.refundAt || '').toLocaleString('en-PH')}`}</p>}
-                    {app.event.price > 0 && <Link href={`/payments/${app.id}`} className="mb-3 inline-block text-sm underline">View payment record</Link>}
+                    {(app.amountDue > 0 || (app.paymentAmount || 0) > 0) && <Link href={`/payments/${app.id}`} className="mb-3 inline-block text-sm underline">View payment record</Link>}
 
                     {/* Announcements */}
                     {(announcementsMap[app.event.id]?.length ?? 0) > 0 && (
@@ -374,7 +392,7 @@ export default function VendorDashboard() {
                         </Link>
                       )}
                       {tab === 'active' && ['PENDING', 'WAITLISTED', 'APPROVED'].includes(app.status) && (
-                        <button onClick={() => withdraw(app.id, app.paymentStatus === 'VERIFIED')} disabled={busyId === app.id} className="ph-btn ph-btn-ghost" style={{ fontSize: '0.8rem', padding: '7px 14px' }}>Withdraw</button>
+                        <button onClick={() => withdraw(app.id, app.paymentStatus === 'VERIFIED')} disabled={Boolean(busyId)} className="ph-btn ph-btn-ghost" style={{ fontSize: '0.8rem', padding: '7px 14px' }}>{busyId === app.id ? 'Withdrawing…' : 'Withdraw'}</button>
                       )}
                     </div>
                   </div>

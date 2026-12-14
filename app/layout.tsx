@@ -1,14 +1,8 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { Space_Grotesk, Syne, Atkinson_Hyperlegible } from "next/font/google";
+import { Syne, Atkinson_Hyperlegible } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
-
-const spaceGrotesk = Space_Grotesk({
-  variable: "--font-space",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
 
 const syne = Syne({
   variable: "--font-syne",
@@ -34,18 +28,16 @@ export default async function RootLayout({
 }>) {
   const appearance = await cookies();
   const theme = appearance.get("ph-theme")?.value === "dark" ? "dark" : "light";
-  const font = appearance.get("ph-font")?.value === "readable" ? "readable" : "default";
-
   return (
     <html
       lang="en"
       data-theme={theme}
-      data-font={font}
-      className={`${spaceGrotesk.variable} ${syne.variable} ${atkinsonHyperlegible.variable} h-full`}
+      className={`${syne.variable} ${atkinsonHyperlegible.variable} h-full`}
     >
       <body className="min-h-full flex flex-col">
+        <a href="#main-content" className="skip-link">Skip to main content</a>
         <Navbar />
-        <main className="flex-1">{children}</main>
+        <main id="main-content" tabIndex={-1} className="flex-1">{children}</main>
       </body>
     </html>
   );

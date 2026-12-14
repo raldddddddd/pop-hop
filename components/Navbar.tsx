@@ -94,19 +94,15 @@ export default function Navbar() {
 
   const desktopLinks = (
     <>
-      <Link href="/events" style={navLink(pathname.startsWith('/events'))}>Events</Link>
       {role === 'ORGANIZER' && (
-        <>
-          <Link href="/dashboard/organizer" style={navLink(pathname === '/dashboard/organizer')}>Dashboard</Link>
-          <Link href="/dashboard/organizer/create-event" style={navLink(false)}>+ Event</Link>
-          <Link href="/dashboard/organizer/profile" style={navLink(pathname === '/dashboard/organizer/profile')}>Profile</Link>
-        </>
+        <Link href="/dashboard/organizer" style={navLink(pathname === '/dashboard/organizer')}>Dashboard</Link>
       )}
       {role === 'VENDOR' && (
-        <>
-          <Link href="/dashboard/vendor" style={navLink(pathname === '/dashboard/vendor')}>Dashboard</Link>
-          <Link href="/dashboard/vendor/profile" style={navLink(pathname === '/dashboard/vendor/profile')}>Profile</Link>
-        </>
+        <Link href="/dashboard/vendor" style={navLink(pathname === '/dashboard/vendor')}>Dashboard</Link>
+      )}
+      <Link href="/events" style={navLink(pathname.startsWith('/events'))}>Events</Link>
+      {role === 'ORGANIZER' && (
+        <Link href="/dashboard/organizer/create-event" style={navLink(pathname === '/dashboard/organizer/create-event')}>+ Event</Link>
       )}
       {role && (
         <Link href="/dashboard/notifications" style={{ ...navLink(pathname === '/dashboard/notifications'), display: 'inline-flex', alignItems: 'center', gap: '4px' }}><Bell size={14} /> Updates{unreadNotifications > 0 && ` (${unreadNotifications})`}</Link>
@@ -128,24 +124,26 @@ export default function Navbar() {
           )}
         </Link>
       )}
+      {role === 'ORGANIZER' && (
+        <Link href="/dashboard/organizer/profile" style={navLink(pathname === '/dashboard/organizer/profile')}>Profile</Link>
+      )}
+      {role === 'VENDOR' && (
+        <Link href="/dashboard/vendor/profile" style={navLink(pathname === '/dashboard/vendor/profile')}>Profile</Link>
+      )}
     </>
   )
 
   const mobileLinks = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '16px' }}>
-      <Link href="/events" style={mobileNavLink(pathname.startsWith('/events'))}>Browse Events</Link>
       {role === 'ORGANIZER' && (
-        <>
-          <Link href="/dashboard/organizer" style={mobileNavLink(pathname === '/dashboard/organizer')}>Dashboard</Link>
-          <Link href="/dashboard/organizer/create-event" style={mobileNavLink(pathname === '/dashboard/organizer/create-event')}>+ New Event</Link>
-          <Link href="/dashboard/organizer/profile" style={mobileNavLink(pathname === '/dashboard/organizer/profile')}>Organizer Profile</Link>
-        </>
+        <Link href="/dashboard/organizer" style={mobileNavLink(pathname === '/dashboard/organizer')}>Dashboard</Link>
       )}
       {role === 'VENDOR' && (
-        <>
-          <Link href="/dashboard/vendor" style={mobileNavLink(pathname === '/dashboard/vendor')}>Dashboard</Link>
-          <Link href="/dashboard/vendor/profile" style={mobileNavLink(pathname === '/dashboard/vendor/profile')}>Vendor Profile</Link>
-        </>
+        <Link href="/dashboard/vendor" style={mobileNavLink(pathname === '/dashboard/vendor')}>Dashboard</Link>
+      )}
+      <Link href="/events" style={mobileNavLink(pathname.startsWith('/events'))}>Browse Events</Link>
+      {role === 'ORGANIZER' && (
+        <Link href="/dashboard/organizer/create-event" style={mobileNavLink(pathname === '/dashboard/organizer/create-event')}>+ New Event</Link>
       )}
       {role && (
         <Link href="/dashboard/notifications" style={{ ...mobileNavLink(pathname === '/dashboard/notifications'), display: 'inline-flex', alignItems: 'center', gap: '8px' }}><Bell size={16} /> Updates{unreadNotifications > 0 && ` (${unreadNotifications})`}</Link>
@@ -156,15 +154,19 @@ export default function Navbar() {
           Chat {unread > 0 && <span style={{ background: 'var(--ph-magenta)', color: 'var(--on-magenta)', padding: '2px 8px', borderRadius: '999px', fontSize: '0.7rem' }}>{unread} unread</span>}
         </Link>
       )}
+      {role === 'ORGANIZER' && (
+        <Link href="/dashboard/organizer/profile" style={mobileNavLink(pathname === '/dashboard/organizer/profile')}>Organizer Profile</Link>
+      )}
+      {role === 'VENDOR' && (
+        <Link href="/dashboard/vendor/profile" style={mobileNavLink(pathname === '/dashboard/vendor/profile')}>Vendor Profile</Link>
+      )}
       
       <div style={{ height: '1px', background: 'rgba(0,0,0,0.1)', margin: '8px 0' }} />
       
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>Theme / Font</span>
+        <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>Theme</span>
         <ThemeToggle />
       </div>
-
-      <div style={{ height: '1px', background: 'rgba(0,0,0,0.1)', margin: '8px 0' }} />
 
       {role ? (
         <button onClick={handleLogout} style={{ ...mobileNavLink(false), color: 'var(--ph-magenta-nav)', textAlign: 'left', background: 'transparent', border: 'none', cursor: 'pointer' }}>
@@ -201,7 +203,7 @@ export default function Navbar() {
             border: '2px solid var(--ph-ink)',
             borderRadius: '999px',
             padding: '3px 12px 3px 6px',
-            fontFamily: 'var(--font-display)',
+            fontFamily: 'var(--font-brand)',
             fontWeight: 800,
             fontSize: '0.95rem',
             color: 'var(--ph-ink)',
@@ -276,11 +278,13 @@ export default function Navbar() {
 
       {/* MOBILE MENU DROPDOWN */}
       {menuOpen && (
-        <div className="ph-mobile-nav-dropdown" style={{
+        <nav aria-label="Mobile menu" className="ph-mobile-nav-dropdown" style={{
           position: 'fixed',
           top: '56px',
-          left: 0,
           right: 0,
+          width: 'min(100%, 400px)',
+          maxHeight: 'calc(100dvh - 56px)',
+          overflowY: 'auto',
           background: 'var(--ph-yellow)',
           borderBottom: '2.5px solid var(--ph-ink)',
           zIndex: 49,
@@ -289,12 +293,12 @@ export default function Navbar() {
           color: 'var(--ph-ink)'
         }}>
           {mobileLinks}
-        </div>
+        </nav>
       )}
 
       {/* RESPONSIVE STYLES */}
       <style>{`
-        @media (min-width: 768px) {
+        @media (min-width: 1024px) {
           .ph-desktop-nav { display: flex !important; }
           .ph-mobile-nav { display: none !important; }
           .ph-mobile-nav-dropdown { display: none !important; }

@@ -38,9 +38,9 @@
   --card-bg:     var(--ph-white);
 
   /* Typography */
-  --font-display:   'Syne', sans-serif;
-  --font-body:      'Space Grotesk', sans-serif;
-  --font-readable:  'Atkinson Hyperlegible', sans-serif;
+  --font-brand:     var(--font-syne), sans-serif;
+  --font-body:      var(--font-atkinson), sans-serif;
+  --font-display:   var(--font-atkinson), sans-serif;
 
   /* Borders */
   --border-width: 2.5px;
@@ -93,31 +93,13 @@
   background: var(--surface-alt);
   box-shadow: none;
 }
-[data-theme="dark"] .ph-input:focus {
+[data-theme="dark"] .ph-input:focus-visible {
   border-color: var(--ph-magenta-text);
   box-shadow: 0 0 0 2px rgba(255,107,165,0.25);
 }
 [data-theme="dark"] .ph-theme-toggle-btn.active {
   background: var(--foreground);
   color: var(--background);
-}
-
-/* =============================================
-   ACCESSIBLE / READABLE FONT MODE
-   ============================================= */
-[data-font="readable"] {
-  --font-body: 'Atkinson Hyperlegible', sans-serif;
-}
-[data-font="readable"] body,
-[data-font="readable"] p,
-[data-font="readable"] span,
-[data-font="readable"] a,
-[data-font="readable"] button,
-[data-font="readable"] input,
-[data-font="readable"] label {
-  font-family: var(--font-readable) !important;
-  letter-spacing: 0.01em;
-  line-height: 1.65;
 }
 
 /* =============================================
@@ -134,6 +116,10 @@ html, body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
 }
 
 h1, h2, h3, h4 {
@@ -191,7 +177,7 @@ h1, h2, h3, h4 {
   box-shadow: var(--shadow-md);
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
-.ph-card:hover {
+a.ph-card:hover {
   transform: translate(-2px, -2px);
   box-shadow: var(--shadow-lg);
 }
@@ -225,6 +211,43 @@ h1, h2, h3, h4 {
 .ph-btn-ghost     { background: var(--surface);    color: var(--foreground); border-color: var(--ph-black); }
 
 .ph-btn:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-md); }
+.ph-btn:focus-visible {
+  outline: 3px solid var(--ph-magenta-text);
+  outline-offset: 3px;
+}
+
+.ph-form-feedback {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border: 2px solid var(--ph-black);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.ph-form-feedback-success {
+  border-left: 8px solid var(--ph-green);
+  background: var(--surface);
+  color: var(--foreground);
+}
+.ph-form-feedback-success svg { color: var(--feedback-success); }
+.ph-form-feedback-progress { background: var(--ph-blue); color: var(--ph-ink); }
+.ph-form-feedback-error { background: var(--ph-magenta); color: var(--on-magenta); }
+
+.skip-link {
+  position: absolute;
+  left: 16px;
+  top: -100px;
+  z-index: 100;
+  padding: 10px 14px;
+  background: var(--surface);
+  color: var(--foreground);
+  border: 2px solid var(--ph-black);
+}
+.skip-link:focus-visible { top: 16px; }
 
 /* --- PILL BADGE --- */
 .ph-badge {
@@ -252,7 +275,7 @@ h1, h2, h3, h4 {
   border: var(--border-width) solid var(--ph-black);
   border-radius: var(--radius-pill);
   padding: 6px 18px;
-  font-family: var(--font-display);
+  font-family: var(--font-brand);
   font-size: 1.5rem;
   font-weight: 800;
   letter-spacing: -0.02em;
@@ -274,7 +297,7 @@ h1, h2, h3, h4 {
   transition: box-shadow 0.15s;
   box-shadow: var(--shadow-sm);
 }
-.ph-input:focus {
+.ph-input:focus-visible {
   box-shadow: 0 0 0 3px var(--ph-magenta), var(--shadow-sm);
 }
 

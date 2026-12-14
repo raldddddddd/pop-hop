@@ -1,5 +1,6 @@
 import { ApiError, requireUser, responseError } from '@/lib/api'
-import { changeStore, id, now, notify } from '@/lib/local-store'
+import { balanceDue, changeStore, id, now, notify } from '@/lib/local-store'
+import { eventDays, isTodayOrLaterInManila } from '@/lib/event-time'
 
 const extensions: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
 
@@ -22,7 +23,9 @@ export async function POST(req: Request) {
       if (application.userId !== user.userId) throw new ApiError('Forbidden', 403)
       const event = store.events.find(e => e.id === application.eventId)
       if (!event || event.status === 'CANCELLED' || application.status !== 'APPROVED') throw new ApiError('Only approved vendors can submit payment proof')
-      if (application.paymentStatus === 'VERIFIED' || application.paymentStatus === 'PENDING') throw new ApiError('Payment proof has already been submitted')
+      if (application.paymentStatus === 'PENDING' || balanceDue(store, application) <= 0) throw new ApiError('No payment is due')
+      if ((application.paymentDueDate || event.paymentDeadline) && !isTodayOrLaterInManila(application.paymentDueDate || event.paymentDeadline!)) throw new ApiError('Payment deadline has passed')
+      if (event.floorPlanUrl && (application.dates || eventDays(event)).some(date => !store.bookings.some(booking => booking.eventId === event.id && booking.userId === user.userId && booking.date === date))) throw new ApiError('Choose a booth for every booked day before paying')
       const name = `${id()}.${extension}`
       await saveFile(`proofs/${name}`, bytes)
       application.paymentFile = name

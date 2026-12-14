@@ -1,6 +1,6 @@
 import { ApiError, requireUser, responseError } from '@/lib/api'
 import { eventDays, isTodayOrLaterInManila } from '@/lib/event-time'
-import { changeStore, notify } from '@/lib/local-store'
+import { changeStore, notify, refundableAmount } from '@/lib/local-store'
 
 export async function POST(req: Request) {
   try {
@@ -14,12 +14,14 @@ export async function POST(req: Request) {
       if (!event || event.status === 'CANCELLED' || !event.floorPlanUrl || booth.x === undefined || booth.y === undefined || !eventDays(event).includes(date) || !isTodayOrLaterInManila(date)) throw new ApiError('Booth is unavailable')
       const application = store.applications.find(item => item.eventId === event.id && item.userId === user.userId)
       if (!application || application.status !== 'APPROVED' || !(application.dates || eventDays(event)).includes(date)) throw new ApiError('You are not approved for this day', 403)
-      if (event.price > 0 && application.paymentStatus !== 'VERIFIED') throw new ApiError('Payment must be verified before choosing a booth')
+      if ((application.paymentDueDate || event.paymentDeadline) && !isTodayOrLaterInManila(application.paymentDueDate || event.paymentDeadline!)) throw new ApiError('Payment deadline has passed')
+      if (application.paymentStatus === 'PENDING') throw new ApiError('Wait for payment review before changing the booking')
       if (store.bookings.some(item => item.boothId === booth.id && item.date === date)) throw new ApiError('Booth is already taken', 409)
       if (store.bookings.some(item => item.eventId === event.id && item.date === date && item.userId === user.userId)) throw new ApiError('You already have a booth for this day', 409)
       const booking = { boothId: booth.id, eventId: event.id, userId: user.userId, date }
       store.bookings.push(booking)
       application.boothId = booth.id
+      if (application.refundStatus === 'PENDING' && refundableAmount(store, application) === 0) application.refundStatus = application.refundAmount ? 'REFUNDED' : undefined
       for (const organizerId of [event.organizerId, ...event.collaboratorIds]) notify(store, organizerId, 'Vendor chose a booth', `${store.users.find(item => item.id === user.userId)?.name || 'A vendor'} chose booth #${booth.number} for ${date}.`, `/dashboard/organizer/booths/${event.id}`)
       return booking
     })

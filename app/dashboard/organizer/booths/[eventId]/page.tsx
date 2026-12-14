@@ -1,9 +1,11 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { useParams, useRouter } from 'next/navigation'
+import { useParams } from 'next/navigation'
+import Link from 'next/link'
 import { Store, User, ArrowLeft, Loader2, Check } from 'lucide-react'
 import type { EventView } from '@/lib/client-types'
+import type { BoothCategory } from '@/lib/local-store'
 import { eventDays } from '@/lib/event-time'
 import BoothFloorPlan from '@/components/BoothFloorPlan'
 
@@ -15,6 +17,14 @@ type Booth = {
   checkedInAt?: string | null
   x?: number
   y?: number
+  type?: string
+  price?: number
+  categoryId?: string
+  width?: number
+  depth?: number
+  widthOverride: number | null
+  depthOverride: number | null
+  details?: string
 }
 
 type Application = {
@@ -29,7 +39,6 @@ type Application = {
 
 export default function BoothGridPage() {
   const { eventId } = useParams()
-  const router = useRouter()
   const [booths, setBooths] = useState<Booth[]>([])
   const [applications, setApplications] = useState<Application[]>([])
   const [selected, setSelected] = useState<Booth | null>(null)
@@ -37,14 +46,35 @@ export default function BoothGridPage() {
   const [loading, setLoading] = useState(true)
   const [eventTitle, setEventTitle] = useState('')
   const [floorPlanUrl, setFloorPlanUrl] = useState('')
+  const [eventPrice, setEventPrice] = useState(0)
   const [selectedForPlacement, setSelectedForPlacement] = useState('')
   const [positionX, setPositionX] = useState('')
   const [positionY, setPositionY] = useState('')
+  const [boothType, setBoothType] = useState('')
+  const [boothCategoryId, setBoothCategoryId] = useState('')
+  const [boothPrice, setBoothPrice] = useState('')
+  const [boothWidth, setBoothWidth] = useState('')
+  const [boothDepth, setBoothDepth] = useState('')
+  const [boothDetails, setBoothDetails] = useState('')
   const [days, setDays] = useState<string[]>([])
   const [date, setDate] = useState('')
   const [draggedVendor, setDraggedVendor] = useState<string | null>(null)
   const [dragTarget, setDragTarget] = useState<string | null>(null)
   const [actionError, setActionError] = useState('')
+  const [layoutAction, setLayoutAction] = useState<'position' | 'details' | null>(null)
+  const [layoutMessage, setLayoutMessage] = useState('')
+  const [layoutError, setLayoutError] = useState('')
+  const [categories, setCategories] = useState<BoothCategory[]>([])
+  const [editingCategoryId, setEditingCategoryId] = useState('')
+  const [categoryName, setCategoryName] = useState('')
+  const [categoryWidth, setCategoryWidth] = useState('')
+  const [categoryDepth, setCategoryDepth] = useState('')
+  const [rangeCategoryId, setRangeCategoryId] = useState('')
+  const [rangeFrom, setRangeFrom] = useState('1')
+  const [rangeTo, setRangeTo] = useState('')
+  const [categoryBusy, setCategoryBusy] = useState(false)
+  const [categoryError, setCategoryError] = useState('')
+  const [categoryMessage, setCategoryMessage] = useState('')
 
   const fetchData = useCallback(async () => {
     try {
@@ -53,6 +83,7 @@ export default function BoothGridPage() {
         fetch(`/api/applications/event/${eventId}?all=1`).then(async r => { if (!r.ok) throw new Error(await r.text()); return r.json() }),
       ])
       setBooths(boothsRes.sort((a: Booth, b: Booth) => a.number - b.number))
+      setRangeTo(current => current || String(boothsRes.length))
       setApplications(appsRes.data || [])
     } catch (error) { setActionError(error instanceof Error ? error.message : 'Could not load booths') }
     finally { setLoading(false) }
@@ -64,7 +95,7 @@ export default function BoothGridPage() {
       .then(r => r.json())
       .then((events: EventView[]) => {
         const ev = events.find(e => e.id === eventId)
-        if (ev) { setEventTitle(ev.title); setFloorPlanUrl(ev.floorPlanUrl || ''); setDays(eventDays(ev)); setDate(current => current || eventDays(ev)[0]) }
+        if (ev) { setEventTitle(ev.title); setFloorPlanUrl(ev.floorPlanUrl || ''); setEventPrice(ev.price); setCategories(ev.boothCategories || []); setDays(eventDays(ev)); setDate(current => current || eventDays(ev)[0]) }
       })
     return () => clearTimeout(timeout)
   }, [eventId, fetchData])
@@ -109,20 +140,89 @@ export default function BoothGridPage() {
   }
 
   const choosePlacement = (booth: Booth) => {
+    setLayoutMessage(''); setLayoutError('')
     setSelectedForPlacement(booth.id)
     setPositionX(booth.x === undefined ? '' : String(booth.x))
     setPositionY(booth.y === undefined ? '' : String(booth.y))
+    setBoothCategoryId(booth.categoryId || '')
+    setBoothType(booth.categoryId ? '' : booth.type || '')
+    setBoothPrice(String(booth.price ?? eventPrice))
+    setBoothWidth(booth.widthOverride === null ? '' : String(booth.widthOverride))
+    setBoothDepth(booth.depthOverride === null ? '' : String(booth.depthOverride))
+    setBoothDetails(booth.details || '')
+  }
+
+  const saveDetails = async () => {
+    if (!selectedForPlacement) return
+    if ((boothWidth === '') !== (boothDepth === '')) { setLayoutError('Enter both width and depth, or leave both blank.'); return }
+    setAssigning(true); setLayoutAction('details'); setLayoutError(''); setLayoutMessage('')
+    try {
+      const res = await fetch('/api/booths/layout', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ boothId: selectedForPlacement, type: boothType, categoryId: boothCategoryId || null, price: floorPlanUrl ? Number(boothPrice) : eventPrice, width: boothWidth === '' ? null : Number(boothWidth), depth: boothDepth === '' ? null : Number(boothDepth), details: boothDetails }) })
+      if (!res.ok) throw new Error(await res.text())
+      await fetchData()
+      setLayoutMessage('Booth details saved.')
+    } catch (error) { setLayoutError((error as Error).message) }
+    finally { setAssigning(false); setLayoutAction(null) }
+  }
+
+  const saveCategory = async (formEvent: React.FormEvent) => {
+    formEvent.preventDefault()
+    setCategoryBusy(true); setCategoryError(''); setCategoryMessage('')
+    try {
+      const res = await fetch('/api/booths/categories', { method: editingCategoryId ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ eventId, categoryId: editingCategoryId, name: categoryName, width: Number(categoryWidth), depth: Number(categoryDepth) }) })
+      if (!res.ok) throw new Error(await res.text())
+      const category = await res.json() as BoothCategory
+      setCategories(previous => editingCategoryId ? previous.map(item => item.id === category.id ? category : item) : [...previous, category])
+      if (!editingCategoryId) setRangeCategoryId(category.id)
+      setEditingCategoryId(''); setCategoryName(''); setCategoryWidth(''); setCategoryDepth('')
+      await fetchData()
+      setCategoryMessage('Category saved.')
+    } catch (error) { setCategoryError((error as Error).message) }
+    finally { setCategoryBusy(false) }
+  }
+
+  const deleteCategory = async (category: BoothCategory) => {
+    if (!window.confirm(`Delete ${category.name}? Its booths will keep their current dimensions.`)) return
+    setCategoryBusy(true); setCategoryError(''); setCategoryMessage('')
+    try {
+      const res = await fetch('/api/booths/categories', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ eventId, categoryId: category.id }) })
+      if (!res.ok) throw new Error(await res.text())
+      setCategories(previous => previous.filter(item => item.id !== category.id))
+      setSelectedForPlacement('')
+      if (editingCategoryId === category.id) { setEditingCategoryId(''); setCategoryName(''); setCategoryWidth(''); setCategoryDepth('') }
+      if (rangeCategoryId === category.id) setRangeCategoryId('')
+      await fetchData()
+      setCategoryMessage('Category deleted. Booth sizes were retained.')
+    } catch (error) { setCategoryError((error as Error).message) }
+    finally { setCategoryBusy(false) }
+  }
+
+  const assignCategory = async (formEvent: React.FormEvent) => {
+    formEvent.preventDefault()
+    setCategoryBusy(true); setCategoryError(''); setCategoryMessage('')
+    try {
+      const res = await fetch('/api/booths/categories', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ eventId, categoryId: rangeCategoryId, from: Number(rangeFrom), to: Number(rangeTo) }) })
+      if (!res.ok) throw new Error(await res.text())
+      const { count } = await res.json() as { count: number }
+      setSelectedForPlacement('')
+      await fetchData()
+      setCategoryMessage(`Updated ${count} booth${count === 1 ? '' : 's'}.`)
+    } catch (error) { setCategoryError((error as Error).message) }
+    finally { setCategoryBusy(false) }
   }
 
   const savePosition = async (x: number | null, y: number | null) => {
     if (!selectedForPlacement) return
-    setAssigning(true); setActionError('')
-    const res = await fetch('/api/booths/layout', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ boothId: selectedForPlacement, x, y }) })
-    setAssigning(false)
-    if (!res.ok) return setActionError(await res.text())
-    setPositionX(x === null ? '' : String(x))
-    setPositionY(y === null ? '' : String(y))
-    await fetchData()
+    setAssigning(true); setLayoutAction('position'); setLayoutError(''); setLayoutMessage('')
+    try {
+      const res = await fetch('/api/booths/layout', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ boothId: selectedForPlacement, x, y }) })
+      if (!res.ok) throw new Error(await res.text())
+      setPositionX(x === null ? '' : String(x))
+      setPositionY(y === null ? '' : String(y))
+      await fetchData()
+      setLayoutMessage(x === null ? 'Booth position cleared.' : 'Booth position saved.')
+    } catch (error) { setLayoutError((error as Error).message) }
+    finally { setAssigning(false); setLayoutAction(null) }
   }
 
   const getBoothState = (booth: Booth): 'empty' | 'assigned' | 'pending' => {
@@ -189,27 +289,59 @@ export default function BoothGridPage() {
             {eventTitle || 'Event Booths'}
           </h1>
         </div>
-        <button onClick={() => router.push('/dashboard/organizer')} className="ph-btn ph-btn-ghost" style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
+        <Link href="/dashboard/organizer" className="ph-btn ph-btn-ghost" style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
           <ArrowLeft size={14} /> Back
-        </button>
+        </Link>
       </div>
 
       <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-3 px-4 pt-5"><label htmlFor="boothDay" className="text-sm font-semibold">Market day</label><select id="boothDay" className="ph-input w-auto" value={date} onChange={e => { setDate(e.target.value); setSelected(null) }}>{days.map(day => <option key={day} value={day}>{day}</option>)}</select><a className="ph-btn ph-btn-secondary" href={`/api/events/${eventId}/export`}>Export CSV</a></div>
       {actionError && <p role="alert" className="mx-auto max-w-[1200px] px-4 pt-3 text-[var(--ph-magenta-text)]">{actionError}</p>}
-      {floorPlanUrl && <section className="mx-auto max-w-[1200px] px-4 pt-5">
-        <h2 className="text-xl font-bold">Venue floor plan</h2>
-        <p className="mt-1 text-sm text-[var(--text-muted)]">Choose a booth, then click its position on the image. Vendors can pick placed booths after approval and payment verification.</p>
-        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
-          <BoothFloorPlan imageUrl={floorPlanUrl} booths={booths} selectedId={selectedForPlacement} onPlace={selectedForPlacement ? (x, y) => savePosition(x, y) : undefined} onBoothClick={item => { const booth = booths.find(candidate => candidate.id === item.id); if (booth) choosePlacement(booth) }} />
+      <section className="mx-auto max-w-[1200px] px-4 pt-5">
+        <h2 className="text-xl font-bold">Booth categories</h2>
+        <p className="mt-1 text-sm text-[var(--text-muted)]">Set a size once, then apply it to a range of booths. Individual booth sizes can be adjusted below.</p>
+        {categories.length > 0 && <ul className="mt-3 space-y-2">{categories.map(category => <li key={category.id} className="flex flex-wrap items-center gap-3 text-sm"><span className="min-w-0 flex-1"><strong>{category.name}</strong> · {category.width} × {category.depth} m · {booths.filter(booth => booth.categoryId === category.id).length} booths</span><button type="button" className="underline" disabled={categoryBusy} onClick={() => { setEditingCategoryId(category.id); setCategoryName(category.name); setCategoryWidth(String(category.width)); setCategoryDepth(String(category.depth)); setCategoryError(''); setCategoryMessage('') }}>Edit</button><button type="button" className="underline" disabled={categoryBusy} onClick={() => deleteCategory(category)}>Delete</button></li>)}</ul>}
+        <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={saveCategory}>
+          <div><label htmlFor="categoryName" className="ph-label">Category name</label><input id="categoryName" className="ph-input" required maxLength={50} value={categoryName} onChange={event => setCategoryName(event.target.value)} placeholder="Standard, corner, large" /></div>
+          <div className="w-28"><label htmlFor="categoryWidth" className="ph-label">Width (m)</label><input id="categoryWidth" className="ph-input" required type="number" min="0.1" max="100" step="any" value={categoryWidth} onChange={event => setCategoryWidth(event.target.value)} /></div>
+          <div className="w-28"><label htmlFor="categoryDepth" className="ph-label">Depth (m)</label><input id="categoryDepth" className="ph-input" required type="number" min="0.1" max="100" step="any" value={categoryDepth} onChange={event => setCategoryDepth(event.target.value)} /></div>
+          <button className="ph-btn ph-btn-secondary" disabled={categoryBusy} type="submit">{editingCategoryId ? 'Save category' : 'Add category'}</button>
+          {editingCategoryId && <button className="ph-btn ph-btn-ghost" type="button" onClick={() => { setEditingCategoryId(''); setCategoryName(''); setCategoryWidth(''); setCategoryDepth('') }}>Cancel</button>}
+        </form>
+        {categories.length > 0 && <form className="mt-5 flex flex-wrap items-end gap-3" onSubmit={assignCategory}>
+          <div><label htmlFor="rangeCategory" className="ph-label">Apply category</label><select id="rangeCategory" className="ph-input" required value={rangeCategoryId} onChange={event => setRangeCategoryId(event.target.value)}><option value="">Choose category</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></div>
+          <div className="w-24"><label htmlFor="rangeFrom" className="ph-label">From booth #</label><input id="rangeFrom" className="ph-input" required type="number" min="1" max={booths.length} value={rangeFrom} onChange={event => setRangeFrom(event.target.value)} /></div>
+          <div className="w-24"><label htmlFor="rangeTo" className="ph-label">To booth #</label><input id="rangeTo" className="ph-input" required type="number" min="1" max={booths.length} value={rangeTo} onChange={event => setRangeTo(event.target.value)} /></div>
+          <button className="ph-btn ph-btn-secondary" disabled={categoryBusy || booths.length === 0 || !rangeCategoryId} type="submit">Apply to range</button>
+        </form>}
+        {categories.length > 0 && <p className="mt-1 text-xs text-[var(--text-muted)]">Applying a category replaces existing size overrides in that range.</p>}
+        <div aria-live="polite" className="mt-2 text-sm">{categoryMessage && <p className="text-[var(--feedback-success)]">{categoryMessage}</p>}{categoryError && <p role="alert" className="text-[var(--ph-magenta-text)]">{categoryError}</p>}</div>
+      </section>
+      <section className="mx-auto max-w-[1200px] px-4 pt-5">
+        <h2 className="text-xl font-bold">Booth setup</h2>
+        <div className={`mt-4 grid gap-4 ${floorPlanUrl ? 'lg:grid-cols-[minmax(0,1fr)_280px]' : 'max-w-md'}`}>
+          {floorPlanUrl && <BoothFloorPlan imageUrl={floorPlanUrl} booths={booths} selectedId={selectedForPlacement} onPlace={selectedForPlacement ? (x, y) => savePosition(x, y) : undefined} onBoothClick={item => { const booth = booths.find(candidate => candidate.id === item.id); if (booth) choosePlacement(booth) }} />}
           <form className="ph-card h-fit space-y-3 p-4" onSubmit={event => { event.preventDefault(); if (positionX !== '' && positionY !== '') savePosition(Number(positionX), Number(positionY)) }}>
-            <label htmlFor="placementBooth" className="ph-label">Booth to place</label>
+            <label htmlFor="placementBooth" className="ph-label">Booth</label>
             <select id="placementBooth" className="ph-input" value={selectedForPlacement} onChange={event => { const booth = booths.find(item => item.id === event.target.value); if (booth) choosePlacement(booth) }}><option value="">Choose a booth</option>{booths.map(booth => <option key={booth.id} value={booth.id}>Booth #{booth.number}</option>)}</select>
-            <div className="grid grid-cols-2 gap-2"><div><label htmlFor="positionX" className="ph-label">X (%)</label><input id="positionX" className="ph-input" type="number" min="0" max="100" step="0.1" value={positionX} onChange={event => setPositionX(event.target.value)} /></div><div><label htmlFor="positionY" className="ph-label">Y (%)</label><input id="positionY" className="ph-input" type="number" min="0" max="100" step="0.1" value={positionY} onChange={event => setPositionY(event.target.value)} /></div></div>
-            <button className="ph-btn ph-btn-primary" type="submit" disabled={assigning || !selectedForPlacement || positionX === '' || positionY === ''}>Save position</button>
+            {floorPlanUrl && <>
+            <div className="grid grid-cols-2 gap-2"><div><label htmlFor="positionX" className="ph-label">X (%)</label><input id="positionX" className="ph-input" type="number" min="0" max="100" step="0.1" value={positionX} onChange={event => { setLayoutMessage(''); setPositionX(event.target.value) }} /></div><div><label htmlFor="positionY" className="ph-label">Y (%)</label><input id="positionY" className="ph-input" type="number" min="0" max="100" step="0.1" value={positionY} onChange={event => { setLayoutMessage(''); setPositionY(event.target.value) }} /></div></div>
+            <button className="ph-btn ph-btn-primary" type="submit" disabled={assigning || !selectedForPlacement || positionX === '' || positionY === ''}>{layoutAction === 'position' ? 'Saving position…' : 'Save position'}</button>
             {booths.find(booth => booth.id === selectedForPlacement)?.x !== undefined && <button className="ph-btn ph-btn-ghost" type="button" disabled={assigning} onClick={() => savePosition(null, null)}>Clear position</button>}
+            </>}
+            <div className="border-t pt-3 space-y-2">
+              <label htmlFor="boothCategory" className="ph-label">Category</label><select id="boothCategory" className="ph-input" value={boothCategoryId} onChange={event => { setLayoutMessage(''); setBoothCategoryId(event.target.value); setBoothType(''); setBoothWidth(''); setBoothDepth('') }}><option value="">No category</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select>
+              {!boothCategoryId && <><label htmlFor="boothType" className="ph-label">Custom booth type</label><input id="boothType" className="ph-input" maxLength={50} value={boothType} onChange={event => { setLayoutMessage(''); setBoothType(event.target.value) }} placeholder="Optional label" /></>}
+              {floorPlanUrl && <><label htmlFor="boothPrice" className="ph-label">Price per day (₱)</label><input id="boothPrice" className="ph-input" type="number" min="0" max="1000000" step="0.01" value={boothPrice} onChange={event => { setLayoutMessage(''); setBoothPrice(event.target.value) }} /></>}
+              <div className="grid grid-cols-2 gap-2"><div><label htmlFor="boothWidth" className="ph-label">Width (m)</label><input id="boothWidth" className="ph-input" type="number" min="0.1" max="100" step="any" placeholder={String(categories.find(item => item.id === boothCategoryId)?.width ?? '')} value={boothWidth} onChange={event => { setLayoutMessage(''); setBoothWidth(event.target.value) }} /></div><div><label htmlFor="boothDepth" className="ph-label">Depth (m)</label><input id="boothDepth" className="ph-input" type="number" min="0.1" max="100" step="any" placeholder={String(categories.find(item => item.id === boothCategoryId)?.depth ?? '')} value={boothDepth} onChange={event => { setLayoutMessage(''); setBoothDepth(event.target.value) }} /></div></div>
+              {boothCategoryId && <p className="text-xs text-[var(--text-muted)]">Leave both size fields blank to use the category size.</p>}
+              <label htmlFor="boothDetails" className="ph-label">Details or amenities</label><textarea id="boothDetails" className="ph-input" rows={2} maxLength={200} value={boothDetails} onChange={event => { setLayoutMessage(''); setBoothDetails(event.target.value) }} placeholder="Electricity, table, chairs..." />
+              <button className="ph-btn ph-btn-secondary" type="button" disabled={assigning || !selectedForPlacement || (Boolean(floorPlanUrl) && boothPrice === '')} onClick={saveDetails}>{layoutAction === 'details' ? 'Saving details…' : 'Save booth details'}</button>
+            </div>
+            <div aria-live="polite" className="text-sm">{layoutMessage && <p className="text-[var(--feedback-success)]">{layoutMessage}</p>}{layoutAction && <p>Saving booth {layoutAction}…</p>}</div>
+            {layoutError && <p role="alert" className="text-sm text-[var(--ph-magenta-text)]">{layoutError}</p>}
           </form>
         </div>
-      </section>}
+      </section>
       <div style={{ padding: '20px 16px', maxWidth: '1200px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '24px' }} className="md:flex-row">
         
         {/* LEFT PANEL: Vendors & Stats */}

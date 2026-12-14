@@ -94,7 +94,7 @@ export default function HomePage() {
         </div>
 
         <h1 style={{
-          fontFamily: 'var(--font-display)',
+          fontFamily: 'var(--font-brand)',
           fontWeight: 800,
           fontSize: 'clamp(2.8rem, 10vw, 5rem)',
           lineHeight: 0.95,

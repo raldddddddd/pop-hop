@@ -1,17 +1,18 @@
 'use client'
 
 import { useCallback, useEffect, useState, useRef } from 'react'
-import { useParams, useRouter } from 'next/navigation'
+import { useParams } from 'next/navigation'
+import Link from 'next/link'
 import { getClientUser } from '@/lib/auth'
 import type { MessageView } from '@/lib/client-types'
 
 export default function ChatPage() {
   const { eventId, otherUserId } = useParams()
-  const router = useRouter()
   const [messages, setMessages] = useState<MessageView[]>([])
   const [content, setContent] = useState('')
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
   const [actionError, setActionError] = useState('')
+  const [sending, setSending] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -52,22 +53,18 @@ export default function ChatPage() {
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!content.trim() || !currentUserId) return
-
-    const res = await fetch('/api/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        eventId,
-        receiverId: otherUserId,
-        content
+    if (!content.trim() || !currentUserId || sending) return
+    setSending(true); setActionError('')
+    try {
+      const res = await fetch('/api/messages', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ eventId, receiverId: otherUserId, content })
       })
-    })
-
-    if (res.ok) {
+      if (!res.ok) throw new Error(await res.text())
       setContent('')
-      fetchMessages() // fetch immediately after sending
-    } else setActionError(await res.text())
+      await fetchMessages()
+    } catch (error) { setActionError((error as Error).message) }
+    finally { setSending(false) }
   }
 
   return (
@@ -77,12 +74,12 @@ export default function ChatPage() {
         {/* Header */}
         <div className="p-4 border-b border-[var(--border-color-soft)] bg-[var(--surface-alt)] flex items-center justify-between rounded-t-lg">
           <h1 className="text-xl font-semibold">Chat</h1>
-          <button 
-            onClick={() => router.push('/dashboard/chat')}
+          <Link
+            href="/dashboard/chat"
             className="text-[var(--foreground)] font-medium"
           >
             &larr; Back
-          </button>
+          </Link>
         </div>
 
         {/* Messages List */}
@@ -110,18 +107,22 @@ export default function ChatPage() {
 
         {/* Input Form */}
         <form onSubmit={handleSend} className="p-4 border-t border-[var(--border-color-soft)] bg-[var(--surface-alt)] flex gap-2 rounded-b-lg">
+          <label htmlFor="message-content" className="sr-only">Message</label>
           <input
+            id="message-content"
+            name="message"
             type="text"
             className="ph-input min-w-0 flex-1 focus:ring-2 focus:ring-blue-500"
-            placeholder="Type a message..."
+            placeholder="Type a message…"
             value={content}
             onChange={e => setContent(e.target.value)}
           />
           <button 
             type="submit" 
+            disabled={sending || !content.trim()}
             className="bg-[var(--ph-blue)] text-[var(--ph-ink)] px-6 py-2 rounded font-medium hover:brightness-95 transition-colors"
           >
-            Send
+            {sending ? 'Sending…' : 'Send'}
           </button>
         </form>
 

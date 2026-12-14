@@ -17,6 +17,8 @@ export default function OrganizerDashboard() {
   const [announceContents, setAnnounceContents] = useState<{ [key: string]: string }>({})
   const [collaboratorEmails, setCollaboratorEmails] = useState<{ [key: string]: string }>({})
   const [actionError, setActionError] = useState('')
+  const [pendingAction, setPendingAction] = useState('')
+  const [feedback, setFeedback] = useState<Record<string, string>>({})
   const [viewerId, setViewerId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -40,50 +42,76 @@ export default function OrganizerDashboard() {
     const title = announceTitles[eventId] || ''
     const content = announceContents[eventId] || ''
     if (!title || !content) return
-    const res = await fetch('/api/announcements/create', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, content, eventId })
-    })
-    if (!res.ok) { setActionError(await res.text()); return }
-    setActionError('')
-    setAnnounceTitles(p => ({ ...p, [eventId]: '' }))
-    setAnnounceContents(p => ({ ...p, [eventId]: '' }))
-    fetch('/api/events/organizer').then(r => r.json()).then(setEvents)
+    const key = `${eventId}-announcement`
+    setPendingAction(key); setActionError(''); setFeedback(p => ({ ...p, [key]: '' }))
+    try {
+      const res = await fetch('/api/announcements/create', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, content, eventId })
+      })
+      if (!res.ok) throw new Error(await res.text())
+      setAnnounceTitles(p => ({ ...p, [eventId]: '' }))
+      setAnnounceContents(p => ({ ...p, [eventId]: '' }))
+      setFeedback(p => ({ ...p, [key]: 'Announcement posted.' }))
+      try {
+        const list = await fetch(`/api/announcements/${eventId}`)
+        if (!list.ok) throw new Error(await list.text())
+        const announcements = await list.json()
+        setAnnouncementsMap(p => ({ ...p, [eventId]: announcements }))
+      } catch {
+        setFeedback(p => ({ ...p, [key]: 'Announcement posted. Refresh the page to see it.' }))
+      }
+    } catch (error) { setFeedback(p => ({ ...p, [key]: `Could not post announcement: ${(error as Error).message}` })) }
+    finally { setPendingAction('') }
   }
 
   const updateEventStatus = async (eventId: string, status: string) => {
     if (status === 'CANCELLED' && !window.confirm('Cancel this event? Vendors will see a cancellation announcement.')) return
-    const res = await fetch(`/api/events/${eventId}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status })
-    })
-    if (!res.ok) { setActionError(await res.text()); return }
-    setActionError('')
-    fetch('/api/events/organizer').then(r => r.json()).then(setEvents)
+    const key = `${eventId}-status`
+    setPendingAction(key); setActionError(''); setFeedback(p => ({ ...p, [key]: '' }))
+    try {
+      const res = await fetch(`/api/events/${eventId}/status`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status })
+      })
+      if (!res.ok) throw new Error(await res.text())
+      setFeedback(p => ({ ...p, [key]: `Event status updated to ${status.toLowerCase()}.` }))
+      try {
+        const refreshed = await fetch('/api/events/organizer')
+        if (!refreshed.ok) throw new Error(await refreshed.text())
+        setEvents(await refreshed.json())
+      } catch {
+        setFeedback(p => ({ ...p, [key]: 'Event status updated. Refresh the page to see it.' }))
+      }
+    } catch (error) { setFeedback(p => ({ ...p, [key]: `Could not update event status: ${(error as Error).message}` })) }
+    finally { setPendingAction('') }
   }
 
   const addCollaborator = async (eventId: string) => {
     const email = collaboratorEmails[eventId]
     if (!email) return
-    const res = await fetch(`/api/events/${eventId}/collaborators`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email })
-    })
-    if (res.ok) {
+    const key = `${eventId}-collaborator`
+    setPendingAction(key); setActionError(''); setFeedback(p => ({ ...p, [key]: '' }))
+    try {
+      const res = await fetch(`/api/events/${eventId}/collaborators`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email })
+      })
+      if (!res.ok) throw new Error(await res.text())
       setCollaboratorEmails(p => ({ ...p, [eventId]: '' }))
-      fetch('/api/events/organizer').then(r => r.json()).then(setEvents)
-    } else {
-      setActionError(await res.text())
-    }
+      setFeedback(p => ({ ...p, [key]: 'Organizer added.' }))
+      try {
+        const refreshed = await fetch('/api/events/organizer')
+        if (!refreshed.ok) throw new Error(await refreshed.text())
+        setEvents(await refreshed.json())
+      } catch {
+        setFeedback(p => ({ ...p, [key]: 'Organizer added. Refresh the page to see them.' }))
+      }
+    } catch (error) { setFeedback(p => ({ ...p, [key]: `Could not add organizer: ${(error as Error).message}` })) }
+    finally { setPendingAction('') }
   }
 
   const totalRevenue = events.reduce((sum, e) => {
     if (e.status === 'CANCELLED') return sum
-    const approvedCount = e.applications?.filter(a => a.status === 'APPROVED').length || 0
-    return sum + (e.price * approvedCount)
+    return sum + (e.applications?.filter(a => a.status === 'APPROVED').reduce((total, application) => total + application.amountDue, 0) || 0)
   }, 0)
   const totalBooths = events.reduce((sum, e) => sum + (e.boothLimit || 0), 0)
 
@@ -105,7 +133,7 @@ export default function OrganizerDashboard() {
           {[
             { value: events.length, label: 'Events', color: 'var(--ph-green)' },
             { value: totalBooths, label: 'Total Booths', color: 'var(--ph-blue)' },
-            { value: `₱${totalRevenue.toLocaleString()}`, label: 'Est. Revenue', color: 'var(--ph-orange)' },
+            { value: `₱${totalRevenue.toLocaleString()}`, label: 'Reserved Fees', color: 'var(--ph-orange)' },
           ].map(stat => (
             <div key={stat.label} style={{
               background: 'rgba(216,213,203,0.08)',
@@ -141,9 +169,8 @@ export default function OrganizerDashboard() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 350px), 1fr))', gap: '20px' }}>
             {events.map(event => {
               const approvedCount = event.applications?.filter(a => a.status === 'APPROVED').length || 0
-              const verifiedCount = event.applications?.filter(a => a.status === 'APPROVED' && a.paymentStatus === 'VERIFIED').length || 0
-              const estRevenue = event.status === 'CANCELLED' ? 0 : approvedCount * event.price
-              const confirmedRevenue = verifiedCount * event.price
+              const estRevenue = event.status === 'CANCELLED' ? 0 : event.applications?.filter(a => a.status === 'APPROVED').reduce((total, application) => total + application.amountDue, 0) || 0
+              const confirmedRevenue = event.applications?.filter(a => a.status === 'APPROVED').reduce((total, application) => total + application.paymentAmount, 0) || 0
 
               return (
                 <div key={event.id} className="ph-card" style={{ padding: '0', overflow: 'hidden', background: 'var(--surface)' }}>
@@ -162,11 +189,11 @@ export default function OrganizerDashboard() {
                       <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.1rem', margin: 0, lineHeight: 1.2, flex: '1 1 160px', minWidth: 0, overflowWrap: 'anywhere' }}>{event.title}</h2>
                       <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                         <span className="ph-badge ph-badge-green" style={{ flexShrink: 0 }}>
-                          {new Date(event.date).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}
+                          {event.date ? new Date(event.date).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) : 'Date not set'}
                         </span>
                         <select
                           aria-label={`Status for ${event.title}`}
-                          disabled={event.status === 'CANCELLED'}
+                          disabled={event.status === 'CANCELLED' || Boolean(pendingAction)}
                           value={event.status}
                           onChange={e => updateEventStatus(event.id, e.target.value)}
                           className="ph-input"
@@ -183,12 +210,16 @@ export default function OrganizerDashboard() {
                         </select>
                       </div>
                     </div>
+                    <div aria-live="polite" className="text-sm">
+                      {pendingAction === `${event.id}-status` && <p>Updating event status…</p>}
+                      {feedback[`${event.id}-status`] && <p>{feedback[`${event.id}-status`]}</p>}
+                    </div>
 
                     {/* Meta */}
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '12px' }}>
                       {event.address && <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}><MapPin size={10} style={{ display: 'inline', marginRight: 2 }} /> {event.address}</span>}
                       {event.startTime && <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>⏰ {event.startTime}{event.endTime ? `–${event.endTime}` : ''}</span>}
-                      <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}><Store size={10} style={{ display: 'inline', marginRight: 2 }} /> {event.boothLimit} booths · ₱{event.price}/booth</span>
+                      {event.boothLimit > 0 && <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}><Store size={10} style={{ display: 'inline', marginRight: 2 }} /> {event.boothLimit} booths · default ₱{event.price}{event.floorPlanUrl ? '/day' : ''}</span>}
                       {event.durationDays > 1 && <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>📆 {event.durationDays} days</span>}
                     </div>
 
@@ -207,11 +238,11 @@ export default function OrganizerDashboard() {
                         <p style={{ fontWeight: 800, fontSize: '0.9rem', margin: 0 }}>{approvedCount} / {event._count?.applications || 0}</p>
                       </div>
                       <div style={{ flex: 1 }}>
-                        <p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)', margin: '0 0 2px' }}>Est. Revenue</p>
+                        <p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)', margin: '0 0 2px' }}>Reserved Fees</p>
                         <p style={{ fontWeight: 800, fontSize: '0.9rem', margin: 0, color: 'var(--ph-orange)' }}>₱{estRevenue.toLocaleString()}</p>
                       </div>
                       <div style={{ flex: 1 }}>
-                        <p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)', margin: '0 0 2px' }}>Confirmed</p>
+                        <p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)', margin: '0 0 2px' }}>Verified Payments</p>
                         <p style={{ fontWeight: 800, fontSize: '0.9rem', margin: 0, color: 'var(--ph-green)' }}>₱{confirmedRevenue.toLocaleString()}</p>
                       </div>
                     </div>
@@ -221,13 +252,14 @@ export default function OrganizerDashboard() {
                       <Link href={`/dashboard/organizer/applications/${event.id}`} className="ph-btn ph-btn-secondary" style={{ fontSize: '0.8rem', padding: '7px 14px' }}>
                         <Users size={14} /> Applications
                       </Link>
-                      <Link href={`/dashboard/organizer/booths/${event.id}`} className="ph-btn ph-btn-primary" style={{ fontSize: '0.8rem', padding: '7px 14px' }}>
+                      {event.date && event.boothLimit > 0 && <Link href={`/dashboard/organizer/booths/${event.id}`} className="ph-btn ph-btn-primary" style={{ fontSize: '0.8rem', padding: '7px 14px' }}>
                         <Store size={14} /> Booths
-                      </Link>
+                      </Link>}
                       {event.status !== 'CANCELLED' && (
                         <Link href={`/dashboard/organizer/events/${event.id}/edit`} className="ph-btn ph-btn-ghost" style={{ fontSize: '0.8rem', padding: '7px 14px' }}>Edit</Link>
                       )}
                       {event.status === 'PUBLISHED' && <Link href={`/events/${event.id}`} className="ph-btn ph-btn-ghost" style={{ fontSize: '0.8rem', padding: '7px 14px' }}>View public page</Link>}
+                      <Link href={`/dashboard/organizer/create-event?copyFrom=${event.id}`} className="ph-btn ph-btn-ghost" style={{ fontSize: '0.8rem', padding: '7px 14px' }}>Duplicate</Link>
                     </div>
 
                     {/* Announcement form */}
@@ -237,25 +269,31 @@ export default function OrganizerDashboard() {
                       borderRadius: '10px',
                       padding: '12px',
                     }}>
-                      <p style={{ fontWeight: 700, fontSize: '0.75rem', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: '8px', color: 'var(--text-muted)' }}>Post Announcement</p>
+                      <label htmlFor={`announcement-title-${event.id}`} className="ph-label">Announcement title</label>
                       <input
+                        id={`announcement-title-${event.id}`}
+                        name={`announcement-title-${event.id}`}
                         className="ph-input"
                         placeholder="Title"
                         value={announceTitles[event.id] || ''}
-                        onChange={e => setAnnounceTitles(p => ({ ...p, [event.id]: e.target.value }))}
+                        onChange={e => { setFeedback(p => ({ ...p, [`${event.id}-announcement`]: '' })); setAnnounceTitles(p => ({ ...p, [event.id]: e.target.value })) }}
                         style={{ marginBottom: '6px', fontSize: '0.85rem' }}
                       />
+                      <label htmlFor={`announcement-content-${event.id}`} className="ph-label">Message to vendors</label>
                       <textarea
+                        id={`announcement-content-${event.id}`}
+                        name={`announcement-content-${event.id}`}
                         className="ph-input"
                         placeholder="Message to vendors..."
                         value={announceContents[event.id] || ''}
-                        onChange={e => setAnnounceContents(p => ({ ...p, [event.id]: e.target.value }))}
+                        onChange={e => { setFeedback(p => ({ ...p, [`${event.id}-announcement`]: '' })); setAnnounceContents(p => ({ ...p, [event.id]: e.target.value })) }}
                         rows={2}
                         style={{ marginBottom: '8px', fontSize: '0.85rem', resize: 'none' }}
                       />
-                      <button onClick={() => postAnnouncement(event.id)} className="ph-btn ph-btn-accent" style={{ fontSize: '0.8rem', padding: '7px 16px' }}>
-                        <Send size={14} /> Post
+                      <button onClick={() => postAnnouncement(event.id)} disabled={Boolean(pendingAction) || !announceTitles[event.id]?.trim() || !announceContents[event.id]?.trim()} className="ph-btn ph-btn-accent" style={{ fontSize: '0.8rem', padding: '7px 16px' }}>
+                        <Send size={14} aria-hidden="true" /> {pendingAction === `${event.id}-announcement` ? 'Posting…' : 'Post announcement'}
                       </button>
+                      <div aria-live="polite" className="mt-2 text-sm">{feedback[`${event.id}-announcement`] && <p>{feedback[`${event.id}-announcement`]}</p>}</div>
                     </div>
 
                     {/* Announcement list */}
@@ -293,18 +331,22 @@ export default function OrganizerDashboard() {
                       )}
 
                       {event.organizerId === viewerId && <div className="flex flex-col gap-2 sm:flex-row">
+                        <label htmlFor={`collaborator-${event.id}`} className="sr-only">Organizer email</label>
                         <input
+                          id={`collaborator-${event.id}`}
+                          name={`collaborator-${event.id}`}
                           type="email"
                           className="ph-input"
                           placeholder="Organizer email..."
                           value={collaboratorEmails[event.id] || ''}
-                          onChange={e => setCollaboratorEmails(p => ({ ...p, [event.id]: e.target.value }))}
+                          onChange={e => { setFeedback(p => ({ ...p, [`${event.id}-collaborator`]: '' })); setCollaboratorEmails(p => ({ ...p, [event.id]: e.target.value })) }}
                           style={{ fontSize: '0.8rem', padding: '6px 10px' }}
                         />
-                        <button onClick={() => addCollaborator(event.id)} className="ph-btn ph-btn-ghost" style={{ fontSize: '0.75rem', padding: '6px 12px' }}>
-                          Add organizer
+                        <button onClick={() => addCollaborator(event.id)} disabled={Boolean(pendingAction) || !collaboratorEmails[event.id]?.trim()} className="ph-btn ph-btn-ghost" style={{ fontSize: '0.75rem', padding: '6px 12px' }}>
+                          {pendingAction === `${event.id}-collaborator` ? 'Adding…' : 'Add organizer'}
                         </button>
                       </div>}
+                      <div aria-live="polite" className="mt-2 text-sm">{feedback[`${event.id}-collaborator`] && <p>{feedback[`${event.id}-collaborator`]}</p>}</div>
                     </div>
                   </div>
                 </div>

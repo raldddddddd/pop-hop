@@ -1,6 +1,6 @@
 import { ApiError, requireEvent, requireUser, responseError } from '@/lib/api'
 import { changeStore, notify, promoteWaitlist } from '@/lib/local-store'
-import { eventDays, isEventCurrent } from '@/lib/event-time'
+import { eventDays, isEventCurrent, isTodayOrLaterInManila, shortPaymentWindow } from '@/lib/event-time'
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -15,10 +15,15 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       const event = requireEvent(store, application.eventId, user)
       if (event.status === 'CANCELLED') throw new ApiError('Event is cancelled')
       if (status === 'WAITLISTED' ? application.status !== 'WAITLISTED' : application.status !== 'PENDING') throw new ApiError('Only pending applications can be reviewed')
+      if (status === 'APPROVED' && event.paymentDeadline && !isTodayOrLaterInManila(event.paymentDeadline) && !eventDays(event).some(day => isTodayOrLaterInManila(day))) throw new ApiError('Event has ended')
       if (status === 'APPROVED' && (application.dates || eventDays(event)).some(date => store.applications.filter(a => a.eventId === event.id && a.status === 'APPROVED' && (a.dates || eventDays(event)).includes(date)).length >= event.boothLimit)) throw new ApiError('No booths remain on one of the selected days')
       application.status = status
       application.decisionNote = (decisionNote || '').trim()
       if (status === 'APPROVED') {
+        if (event.paymentDeadline) {
+          const today = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10)
+          application.paymentDueDate = event.paymentDeadline >= today ? event.paymentDeadline : shortPaymentWindow(event)
+        }
         for (const other of store.applications) if (other.eventId === event.id && other.status === 'PENDING' && (other.dates || eventDays(event)).some(date => store.applications.filter(a => a.eventId === event.id && a.status === 'APPROVED' && (a.dates || eventDays(event)).includes(date)).length >= event.boothLimit)) {
           other.status = 'WAITLISTED'
           notify(store, other.userId, 'Application waitlisted', `${event.title}: Available booths are filled for one of your selected days.`, '/dashboard/vendor')
@@ -47,7 +52,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
       application.status = 'WITHDRAWN'
       store.bookings = store.bookings.filter(b => b.eventId !== application.eventId || b.userId !== application.userId)
       application.boothId = null
-      if (application.paymentStatus === 'VERIFIED') application.refundStatus = 'PENDING'
+      if ((application.paymentAmount || 0) > (application.refundAmount || 0)) application.refundStatus = 'PENDING'
       notify(store, event.organizerId, 'Vendor withdrew', `${store.users.find(u => u.id === application.userId)?.name || 'A vendor'} withdrew from ${event.title}.${application.refundStatus ? ' Review the payment refund.' : ''}`, `/dashboard/organizer/applications/${event.id}`)
       if (wasApproved) promoteWaitlist(store, application.eventId)
       return application

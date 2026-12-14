@@ -15,7 +15,10 @@
 - **Payment Verification:** Review uploaded payment images.
 - **Broadcast System:** Send announcements directly to all event participants.
 - **Market Day Operations:** Assign booths by date, check vendors in, and export an event CSV.
-- **Floor Plan:** Upload a venue image and place numbered booths so vendors can choose a free spot after approval and payment verification.
+- **Floor Plan:** Upload a venue image and place numbered booths so approved vendors can reserve a free spot.
+- **Booth Pricing:** Set a type, per-day fee, and amenities for each space. Approved vendors reserve their spaces before submitting payment proof.
+- **Payment Deadlines:** Remind vendors two days before and on the due date, then release unpaid reservations for the waitlist after the deadline. Proof awaiting review keeps the reservation.
+- **Reusable Events:** Duplicate event details and booth layout into a new draft with new dates.
 
 ### For Vendors
 - **Event Discovery:** Browse public event pages and filter by date, area, product category, fee, and booth availability.
@@ -23,6 +26,7 @@
 - **Digital Storefront:** Manage a vendor profile with shop details, product photos, booth photo, and private contact details for event organizers.
 - **Status Tracking:** View application, payment, and booth status when you open the dashboard.
 - **Updates:** Receive in-app notifications for decisions, payment reviews, booth changes, and announcements. Email is available when configured.
+- **Date Changes:** Request different market days and track the organizer's decision. Changed bookings recalculate the payment balance or flag a refund.
 - **Feedback System:** View ratings after events on a public vendor profile.
 
 ---
@@ -63,6 +67,8 @@ Run `npm run test:smoke` for an isolated API smoke test. The local file store is
 Set `DATABASE_URL` to a PostgreSQL connection string and `JWT_SECRET` to a long random secret. Run `npm run db:migrate` before starting the app. App data and uploaded images, documents, and payment proofs are stored in PostgreSQL when `DATABASE_URL` is set. Use a database with backups; a production start without `DATABASE_URL` fails rather than writing to an ephemeral local disk.
 
 For email updates, set `RESEND_API_KEY`, `EMAIL_FROM` (a verified sender), and `APP_URL` (the public site URL). In-app updates work without email configuration. Email delivery is attempted when a new notification is saved; a provider failure is logged and the in-app notification remains available. Email sending has no automatic retry yet.
+
+Set `CRON_SECRET` to a long random value for payment reminders and expiry. The included Vercel schedule calls `/api/jobs/payment-deadlines` daily at 08:00 Manila time and sends `Authorization: Bearer $CRON_SECRET`. On another host, schedule the same authenticated GET once daily. Without a scheduler, deadlines are shown but reminders and automatic release do not run.
 
 The payment record shows the organizer's manual verification, amount, reference, and refund status. It can be printed from the vendor or organizer dashboard; Pop Hop does not collect payments or issue a payment processor receipt.
 

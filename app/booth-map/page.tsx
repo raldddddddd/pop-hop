@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState, Suspense } from 'react'
-import { useSearchParams, useRouter } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
+import Link from 'next/link'
 import { MapPin, CheckCircle, Clock, Store, ArrowLeft, Loader2 } from 'lucide-react'
 import type { BoothView } from '@/lib/client-types'
 import type { VendorApplication } from '@/lib/client-types'
@@ -20,7 +21,6 @@ const STATUS_CONFIG: Record<BoothStatus, { label: string; bg: string; border: st
 
 function BoothMapInner() {
   const searchParams = useSearchParams()
-  const router = useRouter()
   const eventId = searchParams?.get('eventId')
 
   const [booths, setBooths] = useState<BoothView[]>([])
@@ -83,9 +83,9 @@ function BoothMapInner() {
         <MapPin size={48} style={{ opacity: 0.3, margin: '0 auto 16px' }} />
         <p style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.2rem', color: 'var(--foreground)' }}>Map Not Available</p>
         <p style={{ fontSize: '0.85rem', marginBottom: '24px' }}>Please select a specific event from your dashboard to view its booth map.</p>
-        <button onClick={() => router.push('/dashboard/vendor')} className="ph-btn ph-btn-secondary">
+        <Link href="/dashboard/vendor" className="ph-btn ph-btn-secondary">
           <ArrowLeft size={16} /> Go Back
-        </button>
+        </Link>
       </div>
     )
   }
@@ -95,7 +95,7 @@ function BoothMapInner() {
   const occupied = booths.filter(b => b.vendorId).length
   const vacant = total - occupied
   const selectedBooth = booths.find(booth => booth.id === selectedBoothId)
-  const canChoose = !!(event && event.id === eventId && event.status !== 'CANCELLED' && isTodayOrLaterInManila(date) && application?.eventId === eventId && application.status === 'APPROVED' && (event.price === 0 || application.paymentStatus === 'VERIFIED') && (application.dates || eventDays(event)).includes(date) && !application.bookings?.some(booking => booking.date === date))
+  const canChoose = !!(event && event.id === eventId && event.status !== 'CANCELLED' && isTodayOrLaterInManila(date) && application?.eventId === eventId && application.status === 'APPROVED' && application.paymentStatus !== 'PENDING' && (!(application.paymentDueDate || event.paymentDeadline) || isTodayOrLaterInManila(application.paymentDueDate || event.paymentDeadline!)) && (application.dates || eventDays(event)).includes(date) && !application.bookings?.some(booking => booking.date === date))
 
   async function chooseBooth() {
     if (!selectedBooth || !canChoose || selectedBooth.vendorId) return
@@ -104,7 +104,7 @@ function BoothMapInner() {
       const response = await fetch('/api/booths/select', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ boothId: selectedBooth.id, date }) })
       if (!response.ok) throw new Error(await response.text())
       setBooths(previous => previous.map(booth => booth.id === selectedBooth.id ? { ...booth, vendorId: currentUser!.userId, vendor: { id: currentUser!.userId, name: currentUser!.name } } : booth))
-      setApplication(previous => previous ? { ...previous, bookings: [...previous.bookings, { date, number: selectedBooth.number }] } : previous)
+      setApplication(previous => previous ? { ...previous, bookings: [...previous.bookings, { date, number: selectedBooth.number }], amountDue: Math.round((previous.amountDue + (selectedBooth.price ?? event!.price)) * 100) / 100, balanceDue: Math.round((previous.balanceDue + (selectedBooth.price ?? event!.price)) * 100) / 100 } : previous)
       setSelectedBoothId(null)
     } catch (error) { setActionError(error instanceof Error ? error.message : 'Could not choose booth') }
     finally { setSelecting(false) }
@@ -137,9 +137,9 @@ function BoothMapInner() {
               Live snapshot of booth availability for this event.
             </p>
           </div>
-          <button onClick={() => router.push('/dashboard/vendor')} className="ph-btn ph-btn-ghost" style={{ padding: '8px 16px' }}>
+          <Link href="/dashboard/vendor" className="ph-btn ph-btn-ghost" style={{ padding: '8px 16px' }}>
             <ArrowLeft size={16} /> Back
-          </button>
+          </Link>
         </div>
       </div>
 
@@ -170,8 +170,8 @@ function BoothMapInner() {
         {actionError && <p role="alert" className="mb-4 text-[var(--ph-magenta-text)]">{actionError}</p>}
         {event?.floorPlanUrl && <div className="mb-6">
           <BoothFloorPlan imageUrl={event.floorPlanUrl} booths={booths} selectedId={selectedBoothId} onBoothClick={booth => setSelectedBoothId(booth.id)} />
-          <p className="mt-3 text-sm">{canChoose ? 'Select an available numbered booth on the floor plan.' : application?.bookings?.some(booking => booking.date === date) ? 'Your booth for this day is already assigned.' : event.price > 0 ? 'Booth selection opens after approval and payment verification for this day.' : 'Booth selection opens after approval for this day.'}</p>
-          {selectedBooth && <div className="mt-3 flex flex-wrap items-center gap-3"><strong>Booth #{selectedBooth.number}</strong><span className="text-sm">{selectedBooth.vendorId ? 'Occupied' : 'Available'}</span>{canChoose && !selectedBooth.vendorId && <button className="ph-btn ph-btn-primary" disabled={selecting} onClick={chooseBooth}>{selecting ? 'Choosing...' : 'Choose this booth'}</button>}</div>}
+          <p className="mt-3 text-sm">{canChoose ? 'Choose a free booth. Submit payment proof after reserving all your days.' : application?.bookings?.some(booking => booking.date === date) ? 'Your booth for this day is reserved.' : application?.status === 'APPROVED' && (application.paymentDueDate || event.paymentDeadline) && !isTodayOrLaterInManila(application.paymentDueDate || event.paymentDeadline!) ? 'The booth selection deadline has passed.' : application?.paymentStatus === 'PENDING' ? 'Payment proof is under review.' : 'Booth selection opens after approval.'}</p>
+          {selectedBooth && <div className="mt-3 flex flex-wrap items-center gap-3"><strong>Booth #{selectedBooth.number}{selectedBooth.type ? ` · ${selectedBooth.type}` : ''}</strong><span className="text-sm">₱{(selectedBooth.price ?? event.price).toLocaleString('en-PH')} per day · {selectedBooth.vendorId ? 'Taken' : 'Available'}</span>{selectedBooth.width && selectedBooth.depth && <span className="text-sm">{selectedBooth.width} × {selectedBooth.depth} m</span>}{selectedBooth.details && <span className="text-sm">{selectedBooth.details}</span>}{canChoose && !selectedBooth.vendorId && <button className="ph-btn ph-btn-primary" disabled={selecting} onClick={chooseBooth}>{selecting ? 'Reserving…' : 'Reserve this booth'}</button>}</div>}
           {booths.some(booth => booth.x === undefined || booth.y === undefined) && <p className="mt-2 text-xs text-[var(--text-muted)]">Some booths have not been placed on the floor plan yet.</p>}
         </div>}
         <div style={{ display: 'flex', gap: '12px', marginBottom: '24px' }}>

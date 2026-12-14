@@ -10,7 +10,7 @@ export default async function VendorPublicPage({ params }: { params: Promise<{ u
   const ratings = store.applications.filter(a => a.userId === userId && a.organizerRating !== null && a.status === 'APPROVED').map(a => ({ rating: a.organizerRating!, feedback: a.organizerFeedback, event: store.events.find(e => e.id === a.eventId) })).filter(r => r.event)
   const average = ratings.length ? (ratings.reduce((sum, r) => sum + r.rating, 0) / ratings.length).toFixed(1) : null
 
-  return <main style={{ maxWidth: 720, margin: '0 auto', padding: '32px 16px', color: 'var(--foreground)' }}>
+  return <div style={{ maxWidth: 720, margin: '0 auto', padding: '32px 16px', color: 'var(--foreground)' }}>
     {profile?.imageUrl && <img src={profile.imageUrl} alt={`${profile.shopName} logo`} style={{ width: 96, height: 96, objectFit: 'cover', borderRadius: 16 }} />}
     <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '2rem', fontWeight: 800 }}>{profile?.shopName || vendor.name}</h1>
     {profile?.shortIntro && <p style={{ fontSize: '1.1rem' }}>{profile.shortIntro}</p>}
@@ -28,5 +28,5 @@ export default async function VendorPublicPage({ params }: { params: Promise<{ u
       <p style={{ margin: 0, fontWeight: 700 }}>{item.rating} / 5 · {item.event?.title}</p>
       {item.feedback && <p style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>{item.feedback}</p>}
     </article>)}
-  </main>
+  </div>
 }

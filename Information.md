@@ -31,7 +31,7 @@ This document provides a comprehensive technical and functional overview of the 
 - **Onboarding:** Create a vendor profile with products, photos, categories, social links, city, and private organizer contact details.
 - **Event Discovery:** Browse public event pages and filter by date, location, category, fee, and available booths.
 - **Applications:** Give event-specific product and setup details, upload a required document when applicable, withdraw before the event, and track status and decision notes (Pending, Approved, Rejected, Waitlisted, Withdrawn).
-- **Payments:** Upload payment confirmation (e.g., GCash screenshots) directly to the application.
+- **Payments:** Reserve positioned booths after approval, see the resulting fee, and upload payment confirmation (e.g., GCash screenshots) by the deadline.
 - **Booth Management:** View assigned booth numbers and their locations on a live map.
 - **Feedback:** View public ratings and feedback provided by organizers after events.
 
@@ -41,7 +41,10 @@ This document provides a comprehensive technical and functional overview of the 
 - **Workflow Control:** Set event status to **Draft**, **Published**, **Closed**, or **Cancelled**.
 - **Application Review:** Approve or reject vendor applications based on their profiles.
 - **Payment Verification:** Review and verify vendor payment proofs.
-- **Booth Assignment:** Use a drag-and-drop grid or buttons to assign verified vendors and unassign them when plans change.
+- **Booth Assignment:** Use a drag-and-drop grid or buttons to reserve spaces for approved vendors and unassign them when plans change.
+- **Booth Pricing:** Set each positioned booth's type, amenities, and per-day price; the event fee is the default.
+- **Repeat Events:** Duplicate event details and booth layout into a draft with fresh dates.
+- **Date Changes:** Review vendors' requested changes and release removed bookings.
 - **Collaboration:** Add an already registered organizer by email to co-manage an event. This does not send an email invitation.
 - **Announcements:** Post announcements for event participants to see on their dashboards.
 - **Feedback Loop:** Provide public ratings and text-based feedback for vendors.

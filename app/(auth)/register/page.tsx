@@ -89,7 +89,7 @@ function RegisterForm() {
             border: '2px solid var(--ph-ink)',
             borderRadius: '999px',
             padding: '5px 16px',
-            fontFamily: 'var(--font-display)',
+            fontFamily: 'var(--font-brand)',
             fontWeight: 800,
             fontSize: '1.1rem',
             color: 'var(--ph-ink)',
@@ -128,7 +128,7 @@ function RegisterForm() {
                 transition: 'all 0.15s',
               }}
             >
-              {r === 'VENDOR' ? '🛍️ Vendor' : '🎪 Organizer'}
+              {r === 'VENDOR' ? 'Vendor' : 'Organizer'}
             </button>
           ))}
         </div>

@@ -1,31 +1,21 @@
 'use client'
 
 import Link from 'next/link'
-import {
-  CalendarRange,
-  ShoppingBag,
-  HelpCircle,
-  FileText,
-  Mail,
-  ExternalLink,
-  ArrowRight,
-  LogIn,
-} from 'lucide-react'
 
 const FOOTER_LINKS = {
   explore: [
-    { label: 'Join as Vendor',    href: '/register?role=VENDOR',    icon: ShoppingBag },
-    { label: 'Join as Organizer', href: '/register?role=ORGANIZER', icon: CalendarRange },
-    { label: 'Sign In',           href: '/login',                   icon: LogIn },
+    { label: 'Join as Vendor', href: '/register?role=VENDOR' },
+    { label: 'Join as Organizer', href: '/register?role=ORGANIZER' },
+    { label: 'Sign In', href: '/login' },
   ],
   platform: [
-    { label: 'How It Works', href: '/how-it-works', icon: HelpCircle },
-    { label: 'FAQ',          href: '/faq',           icon: FileText },
-    { label: 'Terms of Use', href: '/terms',         icon: FileText },
+    { label: 'How It Works', href: '/how-it-works' },
+    { label: 'FAQ', href: '/faq' },
+    { label: 'Terms of Use', href: '/terms' },
   ],
   contact: [
-    { label: 'Email Support',   href: 'mailto:support@pophop.ph',                         icon: Mail },
-    { label: 'Report an Issue', href: 'https://github.com/raldddddddd/pop-hop/issues',  icon: ExternalLink },
+    { label: 'Email Support', href: 'mailto:support@pophop.ph' },
+    { label: 'Report an Issue', href: 'https://github.com/raldddddddd/pop-hop/issues' },
   ],
 }
 
@@ -52,26 +42,21 @@ export default function Footer() {
             Get Started
           </p>
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {FOOTER_LINKS.explore.map((link) => {
-              const Icon = link.icon
-              return (
-                <li key={link.label}>
-                  <Link href={link.href} style={{
-                    display: 'inline-flex', alignItems: 'center', gap: '6px',
-                    color: '#0D0D0D', textDecoration: 'none',
-                    fontWeight: 600, fontSize: '0.85rem',
-                    transition: 'opacity 0.15s',
-                  }}
-                    onMouseEnter={e => (e.currentTarget.style.opacity = '0.6')}
-                    onMouseLeave={e => (e.currentTarget.style.opacity = '1')}
-                  >
-                    <Icon size={14} strokeWidth={2} />
-                    {link.label}
-                    <ArrowRight size={12} strokeWidth={2.5} style={{ opacity: 0.4 }} />
-                  </Link>
-                </li>
-              )
-            })}
+            {FOOTER_LINKS.explore.map((link) => (
+              <li key={link.label}>
+                <Link href={link.href} style={{
+                  display: 'inline-flex', alignItems: 'center',
+                  color: '#0D0D0D', textDecoration: 'none',
+                  fontWeight: 600, fontSize: '0.85rem',
+                  transition: 'opacity 0.15s',
+                }}
+                  onMouseEnter={e => (e.currentTarget.style.opacity = '0.6')}
+                  onMouseLeave={e => (e.currentTarget.style.opacity = '1')}
+                >
+                  {link.label}
+                </Link>
+              </li>
+            ))}
           </ul>
         </div>
 
@@ -81,24 +66,20 @@ export default function Footer() {
             Platform
           </p>
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {FOOTER_LINKS.platform.map((link) => {
-              const Icon = link.icon
-              return (
-                <li key={link.label}>
-                  <Link href={link.href} style={{
-                    display: 'inline-flex', alignItems: 'center', gap: '6px',
-                    color: '#0D0D0D', textDecoration: 'none',
-                    fontWeight: 600, fontSize: '0.85rem',
-                  }}
-                    onMouseEnter={e => (e.currentTarget.style.opacity = '0.6')}
-                    onMouseLeave={e => (e.currentTarget.style.opacity = '1')}
-                  >
-                    <Icon size={14} strokeWidth={2} />
-                    {link.label}
-                  </Link>
-                </li>
-              )
-            })}
+            {FOOTER_LINKS.platform.map((link) => (
+              <li key={link.label}>
+                <Link href={link.href} style={{
+                  display: 'inline-flex', alignItems: 'center',
+                  color: '#0D0D0D', textDecoration: 'none',
+                  fontWeight: 600, fontSize: '0.85rem',
+                }}
+                  onMouseEnter={e => (e.currentTarget.style.opacity = '0.6')}
+                  onMouseLeave={e => (e.currentTarget.style.opacity = '1')}
+                >
+                  {link.label}
+                </Link>
+              </li>
+            ))}
           </ul>
         </div>
 
@@ -108,28 +89,24 @@ export default function Footer() {
             Contact
           </p>
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {FOOTER_LINKS.contact.map((link) => {
-              const Icon = link.icon
-              return (
-                <li key={link.label}>
-                  <a
-                    href={link.href}
-                    target={link.href.startsWith('http') ? '_blank' : undefined}
-                    rel={link.href.startsWith('http') ? 'noopener noreferrer' : undefined}
-                    style={{
-                      display: 'inline-flex', alignItems: 'center', gap: '6px',
-                      color: '#0D0D0D', textDecoration: 'none',
-                      fontWeight: 600, fontSize: '0.85rem',
-                    }}
-                    onMouseEnter={e => (e.currentTarget.style.opacity = '0.6')}
-                    onMouseLeave={e => (e.currentTarget.style.opacity = '1')}
-                  >
-                    <Icon size={14} strokeWidth={2} />
-                    {link.label}
-                  </a>
-                </li>
-              )
-            })}
+            {FOOTER_LINKS.contact.map((link) => (
+              <li key={link.label}>
+                <a
+                  href={link.href}
+                  target={link.href.startsWith('http') ? '_blank' : undefined}
+                  rel={link.href.startsWith('http') ? 'noopener noreferrer' : undefined}
+                  style={{
+                    display: 'inline-flex', alignItems: 'center',
+                    color: '#0D0D0D', textDecoration: 'none',
+                    fontWeight: 600, fontSize: '0.85rem',
+                  }}
+                  onMouseEnter={e => (e.currentTarget.style.opacity = '0.6')}
+                  onMouseLeave={e => (e.currentTarget.style.opacity = '1')}
+                >
+                  {link.label}
+                </a>
+              </li>
+            ))}
           </ul>
         </div>
       </div>
@@ -146,11 +123,11 @@ export default function Footer() {
         maxWidth: '900px',
         margin: '0 auto',
       }}>
-        <span style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '0.85rem', color: '#0D0D0D' }}>
-          POP HOP! © 2026 · Angeles City, Pampanga
+        <span style={{ fontWeight: 800, fontSize: '0.85rem', color: '#0D0D0D' }}>
+          <span style={{ fontFamily: 'var(--font-brand)' }}>POP HOP!</span> © 2026 · Angeles City, Pampanga
         </span>
         <span style={{ fontSize: '0.75rem', opacity: 0.55, fontWeight: 500, color: '#0D0D0D' }}>
-          Built for the community 🤙
+          Built for the community
         </span>
       </div>
     </footer>

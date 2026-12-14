@@ -71,7 +71,7 @@ export default function LoginPage() {
             border: '2px solid var(--ph-ink)',
             borderRadius: '999px',
             padding: '5px 16px',
-            fontFamily: 'var(--font-display)',
+            fontFamily: 'var(--font-brand)',
             fontWeight: 800,
             fontSize: '1.1rem',
             color: 'var(--ph-ink)',

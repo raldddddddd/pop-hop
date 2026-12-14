@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useParams, useRouter } from 'next/navigation'
+import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import type { OrganizerApplication } from '@/lib/client-types'
 import { eventEndTime } from '@/lib/event-time'
@@ -12,7 +12,6 @@ import {
 
 export default function ApplicationsPage() {
   const { eventId } = useParams()
-  const router = useRouter()
   const [applications, setApplications] = useState<OrganizerApplication[]>([])
   const [openedAt] = useState(() => Date.now())
   const [page, setPage] = useState(1)
@@ -20,6 +19,7 @@ export default function ApplicationsPage() {
   const [expanded, setExpanded] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [actionError, setActionError] = useState('')
+  const [pendingId, setPendingId] = useState<string | null>(null)
   const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({})
 
   useEffect(() => {
@@ -33,43 +33,40 @@ export default function ApplicationsPage() {
       .catch(error => { setActionError(error.message); setLoading(false) })
   }, [eventId, page])
 
-  const updateStatus = async (id: string, status: string) => {
-    const res = await fetch(`/api/applications/${id}`, {
+  const submitAction = async (id: string, request: () => Promise<Response>) => {
+    setPendingId(id); setActionError('')
+    try {
+      const res = await request()
+      if (!res.ok) throw new Error(await res.text())
+      location.reload()
+    } catch (error) { setActionError((error as Error).message); setPendingId(null) }
+  }
+
+  const updateStatus = (id: string, status: string) => submitAction(id, () => fetch(`/api/applications/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status, decisionNote: decisionNotes[id] ?? applications.find(app => app.id === id)?.decisionNote ?? '' }),
-    })
-    if (res.ok) location.reload()
-    else setActionError(await res.text())
-  }
+    }))
 
-  const verifyPayment = async (id: string, status: string) => {
-    const res = await fetch('/api/payments/verify', {
+  const verifyPayment = (id: string, status: string) => submitAction(id, () => fetch('/api/payments/verify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ applicationId: id, status })
-    })
-    if (res.ok) location.reload()
-    else setActionError(await res.text())
-  }
+    }))
+
+  const reviewDates = (id: string, approved: boolean) => submitAction(id, () => fetch(`/api/applications/${id}/dates`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approved }) }))
 
   const recordRefund = async (id: string, maxAmount: number) => {
     const entered = window.prompt('Refund amount in PHP', String(maxAmount))
     if (entered === null) return
-    const res = await fetch('/api/payments/refund', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ applicationId: id, amount: Number(entered) }) })
-    if (res.ok) location.reload()
-    else setActionError(await res.text())
+    await submitAction(id, () => fetch('/api/payments/refund', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ applicationId: id, amount: Number(entered) }) }))
   }
 
-  const rateVendor = async (id: string, rating: number, feedback: string) => {
-    const res = await fetch(`/api/applications/${id}/rate`, {
+  const rateVendor = (id: string, rating: number, feedback: string) => submitAction(id, () => fetch(`/api/applications/${id}/rate`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ rating, feedback })
-    })
-    if (res.ok) location.reload()
-    else setActionError(await res.text())
-  }
+    }))
 
   return (
     <div style={{ background: 'var(--background)', minHeight: '100dvh', paddingBottom: '60px', color: 'var(--foreground)' }}>
@@ -89,9 +86,9 @@ export default function ApplicationsPage() {
             Applications
           </h1>
         </div>
-        <button onClick={() => router.push('/dashboard/organizer')} className="ph-btn ph-btn-ghost" style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
+        <Link href="/dashboard/organizer" className="ph-btn ph-btn-ghost" style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
           <ArrowLeft size={14} /> Back
-        </button>
+        </Link>
         </div>
       </div>
 
@@ -112,6 +109,7 @@ export default function ApplicationsPage() {
 
               return (
                 <div key={app.id} className="ph-card" style={{ background: 'var(--surface)', padding: '16px' }}>
+                  <div role="status" className="text-sm">{pendingId === app.id && <p>Saving changes…</p>}</div>
 
                   {/* TOP ROW */}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
@@ -177,10 +175,10 @@ export default function ApplicationsPage() {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flexShrink: 0, alignItems: 'flex-end' }}>
                       {app.status === 'PENDING' && (
                         <div style={{ display: 'flex', gap: '6px' }}>
-                          <button onClick={() => updateStatus(app.id, 'APPROVED')} className="ph-btn ph-btn-primary" style={{ padding: '6px 10px', fontSize: '0.75rem', minWidth: 'auto' }}>
+                          <button onClick={() => updateStatus(app.id, 'APPROVED')} disabled={Boolean(pendingId)} className="ph-btn ph-btn-primary" style={{ padding: '6px 10px', fontSize: '0.75rem', minWidth: 'auto' }}>
                             <Check size={14} /> Approve
                           </button>
-                          <button onClick={() => updateStatus(app.id, 'REJECTED')} className="ph-btn ph-btn-secondary" style={{ padding: '6px 10px', fontSize: '0.75rem', minWidth: 'auto' }}>
+                          <button onClick={() => updateStatus(app.id, 'REJECTED')} disabled={Boolean(pendingId)} className="ph-btn ph-btn-secondary" style={{ padding: '6px 10px', fontSize: '0.75rem', minWidth: 'auto' }}>
                             <X size={14} /> Reject
                           </button>
                         </div>
@@ -231,10 +229,12 @@ export default function ApplicationsPage() {
                     {app.setupNotes && <p>Notes: {app.setupNotes}</p>}
                     {app.documentUrl && <a href={app.documentUrl} target="_blank" rel="noopener noreferrer" className="underline">View {app.documentName || 'document'}</a>}
                   </div>}
-                  {(app.status === 'PENDING' || app.status === 'WAITLISTED') && <div className="mt-4"><label htmlFor={`decision-${app.id}`} className="ph-label">Decision note (optional)</label><textarea id={`decision-${app.id}`} className="ph-input" maxLength={500} rows={2} placeholder="Reason or next step for this vendor" value={decisionNotes[app.id] ?? app.decisionNote ?? ''} onChange={e => setDecisionNotes(previous => ({ ...previous, [app.id]: e.target.value }))} />{app.status === 'WAITLISTED' && <button type="button" onClick={() => updateStatus(app.id, 'WAITLISTED')} className="ph-btn ph-btn-ghost mt-2">Save waitlist note</button>}</div>}
+                  {app.requestedDates && <div className="mt-4 rounded-lg border p-3 text-sm"><strong>Date change request</strong><p>Current: {(app.dates || []).join(', ')}</p><p>Requested: {app.requestedDates.join(', ')}</p><div className="mt-2 flex gap-2"><button disabled={Boolean(pendingId)} className="ph-btn ph-btn-primary" onClick={() => reviewDates(app.id, true)}>Approve dates</button><button disabled={Boolean(pendingId)} className="ph-btn ph-btn-secondary" onClick={() => reviewDates(app.id, false)}>Decline</button></div></div>}
+                  {app.status === 'APPROVED' && app.amountDue > 0 && <p className="mt-3 text-sm">Booth fees: ₱{app.amountDue.toLocaleString('en-PH')}{app.balanceDue > 0 && ` · ₱${app.balanceDue.toLocaleString('en-PH')} still due`}</p>}
+                  {(app.status === 'PENDING' || app.status === 'WAITLISTED') && <div className="mt-4"><label htmlFor={`decision-${app.id}`} className="ph-label">Decision note (optional)</label><textarea id={`decision-${app.id}`} className="ph-input" maxLength={500} rows={2} placeholder="Reason or next step for this vendor" value={decisionNotes[app.id] ?? app.decisionNote ?? ''} onChange={e => setDecisionNotes(previous => ({ ...previous, [app.id]: e.target.value }))} />{app.status === 'WAITLISTED' && <button type="button" disabled={Boolean(pendingId)} onClick={() => updateStatus(app.id, 'WAITLISTED')} className="ph-btn ph-btn-ghost mt-2">Save waitlist note</button>}</div>}
 
                   {/* PAYMENT SECTION */}
-                  {app.event.price > 0 && <Link href={`/payments/${app.id}`} className="mt-4 inline-block text-sm underline">View payment record</Link>}
+                  {(app.amountDue > 0 || (app.paymentAmount || 0) > 0) && <Link href={`/payments/${app.id}`} className="mt-4 inline-block text-sm underline">View payment record</Link>}
                   {app.paymentProof && (
                     <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1.5px solid var(--border-color-soft)' }}>
                       <p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', margin: '0 0 8px', display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -248,10 +248,10 @@ export default function ApplicationsPage() {
 
                       {app.paymentStatus === 'PENDING' && (
                         <div style={{ display: 'flex', gap: '8px' }}>
-                          <button onClick={() => verifyPayment(app.id, 'VERIFIED')} className="ph-btn ph-btn-primary" style={{ padding: '6px 12px', fontSize: '0.75rem', minWidth: 'auto' }}>
+                          <button onClick={() => verifyPayment(app.id, 'VERIFIED')} disabled={Boolean(pendingId)} className="ph-btn ph-btn-primary" style={{ padding: '6px 12px', fontSize: '0.75rem', minWidth: 'auto' }}>
                             <CheckCircle size={14} /> Verify
                           </button>
-                          <button onClick={() => verifyPayment(app.id, 'REJECTED')} className="ph-btn ph-btn-secondary" style={{ padding: '6px 12px', fontSize: '0.75rem', minWidth: 'auto' }}>
+                          <button onClick={() => verifyPayment(app.id, 'REJECTED')} disabled={Boolean(pendingId)} className="ph-btn ph-btn-secondary" style={{ padding: '6px 12px', fontSize: '0.75rem', minWidth: 'auto' }}>
                             <XCircle size={14} /> Reject
                           </button>
                         </div>
@@ -264,7 +264,7 @@ export default function ApplicationsPage() {
                       {app.paymentSubmittedAt && <p className="mt-2 text-sm">Submitted {new Date(app.paymentSubmittedAt).toLocaleString('en-PH')}{app.paymentReference && ` · Reference: ${app.paymentReference}`}</p>}
                       {app.paymentVerifiedAt && <p className="mt-1 text-sm">Verified ₱{(app.paymentAmount ?? app.event.price).toLocaleString('en-PH')} on {new Date(app.paymentVerifiedAt).toLocaleString('en-PH')}</p>}
                       {app.refundStatus && <p className="mt-1 text-sm">Refund: {app.refundStatus === 'PENDING' ? 'Pending' : `₱${(app.refundAmount || 0).toLocaleString('en-PH')} recorded`}</p>}
-                      {app.refundStatus === 'PENDING' && <button className="ph-btn ph-btn-secondary mt-2" onClick={() => recordRefund(app.id, app.paymentAmount ?? app.event.price)}>Record refund</button>}
+                      {app.refundStatus === 'PENDING' && <button disabled={Boolean(pendingId)} className="ph-btn ph-btn-secondary mt-2" onClick={() => recordRefund(app.id, Math.max(0, (app.paymentAmount || 0) - (app.refundAmount || 0) - app.amountDue))}>Record refund</button>}
                       {app.paymentStatus === 'REJECTED' && (
                         <p style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--ph-magenta-text)', margin: 0, display: 'flex', alignItems: 'center', gap: '4px' }}>
                           <XCircle size={14} /> Payment rejected
@@ -281,7 +281,7 @@ export default function ApplicationsPage() {
                       {app.organizerFeedback && <p style={{ fontSize: '0.85rem', margin: 0, color: 'var(--foreground)' }}>{app.organizerFeedback}</p>}
                     </div>
                   ) : canRate ? (
-                    <VendorRatingForm onRate={(rating, feedback) => rateVendor(app.id, rating, feedback)} />
+                    <VendorRatingForm onRate={(rating, feedback) => rateVendor(app.id, rating, feedback)} pending={Boolean(pendingId)} />
                   ) : null}
 
                 </div>
@@ -303,7 +303,7 @@ export default function ApplicationsPage() {
   )
 }
 
-function VendorRatingForm({ onRate }: { onRate: (r: number, f: string) => void }) {
+function VendorRatingForm({ onRate, pending }: { onRate: (r: number, f: string) => void; pending: boolean }) {
   const [rating, setRating] = useState(0)
   const [feedback, setFeedback] = useState('')
 
@@ -333,7 +333,7 @@ function VendorRatingForm({ onRate }: { onRate: (r: number, f: string) => void }
       />
       <button
         onClick={() => onRate(rating, feedback)}
-        disabled={rating === 0}
+        disabled={rating === 0 || pending}
         className="ph-btn ph-btn-accent"
         style={{ fontSize: '0.75rem', padding: '6px 12px' }}
       >

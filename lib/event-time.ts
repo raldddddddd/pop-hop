@@ -16,3 +16,9 @@ export function isTodayOrLaterInManila(date: string, now = Date.now()) {
 export function eventEndTime(date: string, durationDays: number) {
   return Date.parse(`${date.slice(0, 10)}T00:00:00+08:00`) + durationDays * 86400000
 }
+
+export function shortPaymentWindow(event: { date: string; durationDays: number }) {
+  const today = new Date(Date.now() + MANILA_OFFSET).toISOString().slice(0, 10)
+  const twoDays = new Date(Date.parse(`${today}T00:00:00Z`) + 2 * 86400000).toISOString().slice(0, 10)
+  return [twoDays, ...eventDays(event).filter(day => isTodayOrLaterInManila(day))].sort()[0]
+}

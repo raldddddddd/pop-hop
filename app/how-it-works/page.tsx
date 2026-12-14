@@ -45,7 +45,7 @@ export default function HowItWorksPage() {
             {[
               { title: '1. Create a Profile', desc: 'Sign up, add your shop name and image URL, choose your product categories, and add your socials.' },
               { title: '2. Find Events', desc: 'Browse upcoming open flea markets. Check the dates, booth fees, and locations. When you find one you like, click Apply.' },
-              { title: '3. Get Approved', desc: 'Organizers review applications. Once approved, upload your GCash payment screenshot right from your dashboard.' },
+              { title: '3. Reserve and Pay', desc: 'After approval, choose spaces on the venue map when available, then upload payment proof from your dashboard.' },
               { title: '4. Get Your Booth', desc: 'Organizers will assign you a booth number. You can check the live Booth Map to see your exact location!' },
             ].map(step => (
               <div key={step.title} className="ph-card" style={{ padding: '20px', background: 'var(--surface)' }}>

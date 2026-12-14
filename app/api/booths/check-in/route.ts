@@ -1,5 +1,5 @@
 import { ApiError, requireEvent, requireUser, responseError } from '@/lib/api'
-import { changeStore, notify, now } from '@/lib/local-store'
+import { balanceDue, changeStore, notify, now } from '@/lib/local-store'
 import { eventDays } from '@/lib/event-time'
 
 export async function PATCH(req: Request) {
@@ -14,6 +14,8 @@ export async function PATCH(req: Request) {
       if (!eventDays(event).includes(date)) throw new ApiError('Invalid event day')
       const booking = store.bookings.find(b => b.boothId === boothId && b.date === date)
       if (!booking) throw new ApiError('No vendor assigned', 404)
+      const application = store.applications.find(a => a.eventId === event.id && a.userId === booking.userId)
+      if (checkedIn && (!application || application.status !== 'APPROVED' || balanceDue(store, application) > 0 || application.paymentStatus === 'PENDING')) throw new ApiError('Payment must be verified before check-in')
       booking.checkedInAt = checkedIn ? now() : undefined
       if (checkedIn) notify(store, booking.userId, 'Checked in', `${event.title}: Check-in recorded for ${date}.`, '/dashboard/vendor')
       return { checkedInAt: booking.checkedInAt || null }

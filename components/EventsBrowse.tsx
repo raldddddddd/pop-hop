@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import type { Event } from '@/lib/local-store'
 
-type Listing = Event & { availableBooths: number; applicationsOpen: boolean }
+type Listing = Event & { availableBooths: number; applicationsOpen: boolean; minPrice: number; maxPrice: number }
 const categories = ['Thrift', 'Food', 'Handmade', 'Accessories', 'Plants', 'Art', 'Vintage', 'Other']
 
 export default function EventsBrowse() {
@@ -24,7 +24,7 @@ export default function EventsBrowse() {
   const shown = events.filter(event => (!date || event.date.slice(0, 10) >= date)
     && (!area || event.address.toLowerCase().includes(area.trim().toLowerCase()))
     && (!category || !event.eligibleCategories?.length || event.eligibleCategories.includes(category))
-    && (!maxPrice || event.price <= Number(maxPrice))
+    && (!maxPrice || event.minPrice <= Number(maxPrice))
     && (!openOnly || (event.availableBooths > 0 && event.applicationsOpen)))
 
   return <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:py-10">
@@ -40,7 +40,7 @@ export default function EventsBrowse() {
     {error && <p role="alert" className="mt-5 text-[var(--ph-magenta-text)]">{error}</p>}
     {loading ? <p className="mt-10 text-center">Loading events...</p> : shown.length ? <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{shown.map(event => <Link key={event.id} href={`/events/${event.id}`} className="ph-card block overflow-hidden no-underline">
       {event.imageUrl && <img src={event.imageUrl} alt="" className="h-40 w-full object-cover" />}
-      <div className="space-y-2 p-4"><h2 className="text-lg font-bold">{event.title}</h2><p className="text-sm">{new Date(event.date).toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' })}{event.address && ` · ${event.address}`}</p><p className="text-sm">Booth fee: ₱{event.price.toLocaleString()} · {event.availableBooths ? `${event.durationDays > 1 ? 'Up to ' : ''}${event.availableBooths} booth${event.availableBooths === 1 ? '' : 's'} available${event.durationDays > 1 ? ' per day' : ''}` : 'Waitlist'}</p>{event.applicationDeadline && <p className="text-xs text-[var(--text-muted)]">Apply by {event.applicationDeadline}</p>}</div>
+      <div className="space-y-2 p-4"><h2 className="text-lg font-bold">{event.title}</h2><p className="text-sm">{new Date(event.date).toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' })}{event.address && ` · ${event.address}`}</p><p className="text-sm">Booth fee: {event.minPrice === event.maxPrice ? `₱${event.minPrice.toLocaleString()}` : `₱${event.minPrice.toLocaleString()}–₱${event.maxPrice.toLocaleString()}`}{event.floorPlanUrl ? ' per day' : ''} · {event.availableBooths ? `${event.durationDays > 1 ? 'Up to ' : ''}${event.availableBooths} booth${event.availableBooths === 1 ? '' : 's'} available${event.durationDays > 1 ? ' per day' : ''}` : 'Waitlist'}</p>{event.applicationDeadline && <p className="text-xs text-[var(--text-muted)]">Apply by {event.applicationDeadline}</p>}</div>
     </Link>)}</div> : <div className="py-20 text-center"><h2 className="text-xl font-semibold">{events.length ? 'No matching events' : 'No events yet'}</h2><p className="mt-2 text-sm text-[var(--text-muted)]">{events.length ? 'Try changing the filters.' : 'Check back when organizers publish a market.'}</p></div>}
   </div>
 }

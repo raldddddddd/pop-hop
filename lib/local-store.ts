@@ -9,9 +9,10 @@ export type EventStatus = 'DRAFT' | 'PUBLISHED' | 'CLOSED' | 'CANCELLED'
 export type ApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'WAITLISTED' | 'WITHDRAWN'
 
 export type User = { id: string; email: string; password: string; name: string; role: Role; createdAt: string }
-export type Event = { id: string; title: string; description: string; date: string; boothLimit: number; price: number; organizerId: string; status: EventStatus; address: string; imageUrl: string; floorPlanUrl?: string; startTime: string; endTime: string; durationDays: number; createdAt: string; collaboratorIds: string[]; applicationDeadline?: string; decisionDate?: string; boothWidth?: number; boothDepth?: number; inclusions?: string; setupTime?: string; packDownTime?: string; allowedProducts?: string; restrictedProducts?: string; eligibleCategories?: string[]; paymentDetails?: string; paymentDeadline?: string; cancellationPolicy?: string; venueInstructions?: string; requiredDocumentLabel?: string }
-export type Application = { id: string; userId: string; eventId: string; status: ApplicationStatus; createdAt: string; boothId: string | null; dates?: string[]; paymentProof: string | null; paymentFile: string | null; paymentStatus: 'UNPAID' | 'PENDING' | 'VERIFIED' | 'REJECTED'; paymentReference?: string; paymentSubmittedAt?: string; paymentVerifiedAt?: string; paymentAmount?: number; refundStatus?: 'PENDING' | 'REFUNDED'; refundAmount?: number; refundAt?: string; organizerRating: number | null; organizerFeedback: string | null; category?: string; plannedProducts?: string; setupNeeds?: string[]; setupNotes?: string; documentFile?: string | null; documentName?: string | null; decisionNote?: string; rulesAcceptedAt?: string }
-export type Booth = { id: string; eventId: string; number: number; vendorId: string | null; x?: number; y?: number }
+export type BoothCategory = { id: string; name: string; width: number; depth: number }
+export type Event = { id: string; title: string; description: string; date: string; boothLimit: number; price: number; organizerId: string; status: EventStatus; address: string; imageUrl: string; floorPlanUrl?: string; startTime: string; endTime: string; durationDays: number; createdAt: string; collaboratorIds: string[]; boothCategories?: BoothCategory[]; applicationDeadline?: string; decisionDate?: string; boothWidth?: number; boothDepth?: number; inclusions?: string; setupTime?: string; packDownTime?: string; allowedProducts?: string; restrictedProducts?: string; eligibleCategories?: string[]; paymentDetails?: string; paymentDeadline?: string; cancellationPolicy?: string; venueInstructions?: string; requiredDocumentLabel?: string }
+export type Application = { id: string; userId: string; eventId: string; status: ApplicationStatus; createdAt: string; boothId: string | null; dates?: string[]; requestedDates?: string[]; dateChangeRequestedAt?: string; paymentDueDate?: string; paymentReminderDay?: string; paymentProof: string | null; paymentFile: string | null; paymentStatus: 'UNPAID' | 'PENDING' | 'VERIFIED' | 'REJECTED'; paymentReference?: string; paymentSubmittedAt?: string; paymentVerifiedAt?: string; paymentAmount?: number; paymentHistory?: { amount: number; reference?: string; proofFile: string; submittedAt: string; verifiedAt: string }[]; refundStatus?: 'PENDING' | 'REFUNDED'; refundAmount?: number; refundAt?: string; organizerRating: number | null; organizerFeedback: string | null; category?: string; plannedProducts?: string; setupNeeds?: string[]; setupNotes?: string; documentFile?: string | null; documentName?: string | null; decisionNote?: string; rulesAcceptedAt?: string }
+export type Booth = { id: string; eventId: string; number: number; vendorId: string | null; x?: number; y?: number; type?: string; categoryId?: string; price?: number; width?: number; depth?: number; details?: string }
 export type BoothBooking = { boothId: string; eventId: string; userId: string; date: string; checkedInAt?: string }
 export type Notification = { id: string; userId: string; title: string; content: string; href: string; createdAt: string; readAt?: string }
 export type Announcement = { id: string; eventId: string; title: string; content: string; createdAt: string }
@@ -23,6 +24,16 @@ export type Store = { users: User[]; events: Event[]; applications: Application[
 const empty = (): Store => ({ users: [], events: [], applications: [], booths: [], bookings: [], notifications: [], announcements: [], messages: [], vendorProfiles: [], organizerProfiles: [] })
 function normalizeStore(data: Partial<Store>): Store {
   const store = { ...empty(), ...data }
+  for (const event of store.events) {
+    if (event.boothWidth && event.boothDepth) for (const booth of store.booths) {
+      if (booth.eventId === event.id && booth.width === undefined && booth.depth === undefined) {
+        booth.width = event.boothWidth
+        booth.depth = event.boothDepth
+      }
+    }
+    delete event.boothWidth
+    delete event.boothDepth
+  }
   if (!data.bookings) for (const booth of store.booths) {
     if (booth.vendorId) {
       const event = store.events.find(e => e.id === booth.eventId)
@@ -57,6 +68,24 @@ let pending: Promise<unknown> = Promise.resolve()
 
 export const id = () => randomUUID()
 export const now = () => new Date().toISOString()
+export const money = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
+
+export function amountDue(store: Store, application: Application) {
+  const event = store.events.find(item => item.id === application.eventId)
+  if (!event || event.status === 'CANCELLED' || application.status !== 'APPROVED') return 0
+  if (!event.floorPlanUrl) return money(event.price)
+  const bookings = store.bookings.filter(booking => booking.eventId === event.id && booking.userId === application.userId)
+  if (!bookings.length && application.paymentStatus === 'PENDING' && application.paymentProof) return money(event.price)
+  return money(bookings.reduce((total, booking) => total + (store.booths.find(booth => booth.id === booking.boothId)?.price ?? event.price), 0))
+}
+
+export function balanceDue(store: Store, application: Application) {
+  return Math.max(0, money(amountDue(store, application) - ((application.paymentAmount || 0) - (application.refundAmount || 0))))
+}
+
+export function refundableAmount(store: Store, application: Application) {
+  return Math.max(0, money((application.paymentAmount || 0) - (application.refundAmount || 0) - amountDue(store, application)))
+}
 
 export async function readStore(): Promise<Store> {
   if (process.env.DATABASE_URL) {
@@ -114,20 +143,21 @@ export function manages(event: Event, user: { userId: string; role: string }) {
 
 export function eventView(store: Store, event: Event) {
   const applications = store.applications.filter(a => a.eventId === event.id)
-  return { ...event, applications: applications.map(a => ({ status: a.status, paymentStatus: a.paymentStatus })), _count: { applications: applications.length }, collaborators: event.collaboratorIds.map(id => store.users.find(u => u.id === id)).filter((u): u is User => Boolean(u)).map(publicUser) }
+  return { ...event, applications: applications.map(a => ({ status: a.status, paymentStatus: a.paymentStatus, amountDue: amountDue(store, a), paymentAmount: (a.paymentAmount || 0) - (a.refundAmount || 0) })), _count: { applications: applications.length }, collaborators: event.collaboratorIds.map(id => store.users.find(u => u.id === id)).filter((u): u is User => Boolean(u)).map(publicUser) }
 }
 
 export function applicationView(store: Store, application: Application, includeUser = false) {
   const event = store.events.find(e => e.id === application.eventId)
   const booth = store.booths.find(b => b.id === application.boothId)
   const user = store.users.find(u => u.id === application.userId)
-  return { ...application, paymentFile: undefined, documentFile: undefined, documentUrl: application.documentFile ? `/api/applications/document/${application.id}` : null, event: event && !includeUser && application.status !== 'APPROVED' ? { ...event, paymentDetails: '' } : event, booth: booth ? { id: booth.id, number: booth.number } : null, bookings: store.bookings.filter(b => b.eventId === application.eventId && b.userId === application.userId).map(b => ({ date: b.date, number: store.booths.find(booth => booth.id === b.boothId)?.number, checkedInAt: b.checkedInAt })), ...(includeUser && user ? { user: { ...publicUser(user), vendorProfile: store.vendorProfiles.find(p => p.userId === user.id) || null } } : {}) }
+  return { ...application, amountDue: amountDue(store, application), balanceDue: balanceDue(store, application), paymentFile: undefined, paymentHistory: undefined, documentFile: undefined, documentUrl: application.documentFile ? `/api/applications/document/${application.id}` : null, event: event && !includeUser && application.status !== 'APPROVED' ? { ...event, paymentDetails: '' } : event, booth: booth ? { id: booth.id, number: booth.number } : null, bookings: store.bookings.filter(b => b.eventId === application.eventId && b.userId === application.userId).map(b => ({ date: b.date, number: store.booths.find(booth => booth.id === b.boothId)?.number, checkedInAt: b.checkedInAt })), ...(includeUser && user ? { user: { ...publicUser(user), vendorProfile: store.vendorProfiles.find(p => p.userId === user.id) || null } } : {}) }
 }
 
 export function boothView(store: Store, booth: Booth, date: string) {
   const booking = store.bookings.find(b => b.boothId === booth.id && b.date === date)
   const vendor = store.users.find(u => u.id === booking?.userId)
-  return { ...booth, vendorId: vendor?.id || null, vendor: vendor ? { id: vendor.id, name: vendor.name } : null, checkedInAt: booking?.checkedInAt || null }
+  const category = store.events.find(event => event.id === booth.eventId)?.boothCategories?.find(item => item.id === booth.categoryId)
+  return { ...booth, type: category?.name || booth.type, width: booth.width ?? category?.width, depth: booth.depth ?? category?.depth, widthOverride: booth.width ?? null, depthOverride: booth.depth ?? null, vendorId: vendor?.id || null, vendor: vendor ? { id: vendor.id, name: vendor.name } : null, checkedInAt: booking?.checkedInAt || null }
 }
 
 export function promoteWaitlist(store: Store, eventId: string) {
