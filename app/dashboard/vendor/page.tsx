@@ -275,7 +275,6 @@ export default function VendorDashboard() {
                     {app.decisionNote && app.status !== 'PENDING' && <p className="mb-3 text-sm"><strong>Organizer note:</strong> {app.decisionNote}</p>}
                     {!!app.dates?.length && <p className="mb-2 text-sm"><strong>Booked days:</strong> {app.dates.join(', ')}</p>}
                     {!!app.bookings?.length && <p className="mb-2 text-sm"><strong>Booths:</strong> {app.bookings.map(booking => `${booking.date}: #${booking.number}${booking.checkedInAt ? ' (checked in)' : ''}`).join(' · ')}</p>}
-                    {app.status === 'APPROVED' && app.event.floorPlanUrl && !allBoothsChosen && <Link href={`/booth-map?eventId=${app.event.id}`} className="mb-3 inline-block text-sm underline">Choose booths for your days</Link>}
                     {app.status === 'APPROVED' && (app.balanceDue > 0 || !allBoothsChosen) && (app.paymentDueDate || app.event.paymentDeadline) && <p className="mb-2 text-sm"><strong>Reserve and submit payment proof by:</strong> {app.paymentDueDate || app.event.paymentDeadline}</p>}
                     {app.status === 'APPROVED' && app.balanceDue > 0 && <p className="mb-2 text-sm"><strong>Amount still due:</strong> ₱{app.balanceDue.toLocaleString('en-PH')}</p>}
                     {app.requestedDates ? <p className="mb-3 text-sm">Date change awaiting organizer review: {app.requestedDates.join(', ')}</p> : (app.status === 'PENDING' || app.status === 'WAITLISTED' || app.status === 'APPROVED') && eventDays(app.event).length > 1 && app.event.status !== 'CANCELLED' && <details className="mb-3 text-sm"><summary className="cursor-pointer font-semibold">Request different days</summary><div className="mt-2 space-y-2">{eventDays(app.event).map(day => <label key={day} className="flex items-center gap-2"><input type="checkbox" checked={selectedDays.includes(day)} disabled={!isTodayOrLaterInManila(day)} onChange={event => setDateChoices(previous => ({ ...previous, [app.id]: event.target.checked ? [...selectedDays, day].sort() : selectedDays.filter(item => item !== day) }))} />{day}</label>)}<button className="ph-btn ph-btn-secondary" disabled={Boolean(busyId) || selectedDays.length === 0} onClick={() => requestDates(app)}>{busyId === app.id ? 'Sending…' : 'Send request'}</button></div></details>}
@@ -290,28 +289,36 @@ export default function VendorDashboard() {
                     {app.status === 'APPROVED' && app.balanceDue > 0 && app.event.paymentDetails && <div className="mb-3 rounded-lg border p-3 text-sm"><strong>Payment instructions</strong><p className="mt-1 whitespace-pre-wrap">{app.event.paymentDetails}</p></div>}
 
                     {/* Payment upload */}
-                    {app.paymentStatus !== 'PENDING' && app.status === 'APPROVED' && app.event.status !== 'CANCELLED' && app.balanceDue > 0 && allBoothsChosen && (
+                    {app.status === 'APPROVED' && app.event.status !== 'CANCELLED' && app.balanceDue > 0 && (
                       <div style={{ marginBottom: '12px' }}>
-                        <label htmlFor={`reference-${app.id}`} className="ph-label">Payment reference (optional)</label><input id={`reference-${app.id}`} className="ph-input mb-2" maxLength={100} value={paymentReferences[app.id] || ''} onChange={e => setPaymentReferences(previous => ({ ...previous, [app.id]: e.target.value }))} placeholder="GCash or bank transaction ID" />
-                        <label htmlFor={`proof-${app.id}`} style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, marginBottom: '6px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Upload Payment Proof</label>
-                        <div style={{ display: 'flex', gap: '6px' }}>
-                          <input
-                            type="file"
-                            id={`proof-${app.id}`}
-                            accept="image/jpeg,image/png,image/webp"
-                            className="ph-input"
-                            style={{ fontSize: '0.82rem', flex: 1 }}
-                            onChange={e => { const file = e.target.files?.[0]; if (file) setProofFiles(prev => ({ ...prev, [app.id]: file })) }}
-                          />
-                          <button
-                            onClick={() => uploadPayment(app.id)}
-                            disabled={Boolean(busyId)}
-                            className="ph-btn ph-btn-primary"
-                            style={{ fontSize: '0.75rem', padding: '6px 12px', flexShrink: 0 }}
-                          >
-                            {busyId === app.id ? 'Uploading…' : 'Upload'}
-                          </button>
-                        </div>
+                        {!allBoothsChosen ? (
+                          <p className="text-sm">Choose a booth for each booked day before submitting payment proof. <Link href={`/booth-map?eventId=${app.event.id}`} className="underline">Choose booths</Link></p>
+                        ) : app.paymentStatus === 'PENDING' ? (
+                          <p className="text-sm">Payment proof submitted. Waiting for organizer review.</p>
+                        ) : (
+                          <>
+                            <label htmlFor={`reference-${app.id}`} className="ph-label">Payment reference (optional)</label><input id={`reference-${app.id}`} className="ph-input mb-2" maxLength={100} value={paymentReferences[app.id] || ''} onChange={e => setPaymentReferences(previous => ({ ...previous, [app.id]: e.target.value }))} placeholder="GCash or bank transaction ID" />
+                            <label htmlFor={`proof-${app.id}`} style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, marginBottom: '6px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Upload Payment Proof</label>
+                            <div style={{ display: 'flex', gap: '6px' }}>
+                              <input
+                                type="file"
+                                id={`proof-${app.id}`}
+                                accept="image/jpeg,image/png,image/webp"
+                                className="ph-input"
+                                style={{ fontSize: '0.82rem', flex: 1 }}
+                                onChange={e => { const file = e.target.files?.[0]; if (file) setProofFiles(prev => ({ ...prev, [app.id]: file })) }}
+                              />
+                              <button
+                                onClick={() => uploadPayment(app.id)}
+                                disabled={Boolean(busyId)}
+                                className="ph-btn ph-btn-primary"
+                                style={{ fontSize: '0.75rem', padding: '6px 12px', flexShrink: 0 }}
+                              >
+                                {busyId === app.id ? 'Submitting…' : 'Submit proof'}
+                              </button>
+                            </div>
+                          </>
+                        )}
                       </div>
                     )}
 

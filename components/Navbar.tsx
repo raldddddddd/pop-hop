@@ -91,18 +91,21 @@ export default function Navbar() {
   }
 
   const { role } = auth
+  const organizerDashboardActive = pathname.startsWith('/dashboard/organizer') &&
+    !pathname.startsWith('/dashboard/organizer/create-event') &&
+    !pathname.startsWith('/dashboard/organizer/profile')
 
   const desktopLinks = (
     <>
       {role === 'ORGANIZER' && (
-        <Link href="/dashboard/organizer" style={navLink(pathname === '/dashboard/organizer')}>Dashboard</Link>
+        <Link href="/dashboard/organizer" aria-current={organizerDashboardActive ? 'page' : undefined} style={navLink(organizerDashboardActive)}>My events</Link>
       )}
       {role === 'VENDOR' && (
         <Link href="/dashboard/vendor" style={navLink(pathname === '/dashboard/vendor')}>Dashboard</Link>
       )}
-      <Link href="/events" style={navLink(pathname.startsWith('/events'))}>Events</Link>
+      <Link href="/events" style={navLink(pathname.startsWith('/events'))}>{role === 'ORGANIZER' ? 'Browse events' : 'Events'}</Link>
       {role === 'ORGANIZER' && (
-        <Link href="/dashboard/organizer/create-event" style={navLink(pathname === '/dashboard/organizer/create-event')}>+ Event</Link>
+        <Link href="/dashboard/organizer/create-event" aria-current={pathname.startsWith('/dashboard/organizer/create-event') ? 'page' : undefined} style={navLink(pathname.startsWith('/dashboard/organizer/create-event'))}>Create event</Link>
       )}
       {role && (
         <Link href="/dashboard/notifications" style={{ ...navLink(pathname === '/dashboard/notifications'), display: 'inline-flex', alignItems: 'center', gap: '4px' }}><Bell size={14} /> Updates{unreadNotifications > 0 && ` (${unreadNotifications})`}</Link>
@@ -125,7 +128,7 @@ export default function Navbar() {
         </Link>
       )}
       {role === 'ORGANIZER' && (
-        <Link href="/dashboard/organizer/profile" style={navLink(pathname === '/dashboard/organizer/profile')}>Profile</Link>
+        <Link href="/dashboard/organizer/profile" aria-current={pathname.startsWith('/dashboard/organizer/profile') ? 'page' : undefined} style={navLink(pathname.startsWith('/dashboard/organizer/profile'))}>Organizer profile</Link>
       )}
       {role === 'VENDOR' && (
         <Link href="/dashboard/vendor/profile" style={navLink(pathname === '/dashboard/vendor/profile')}>Profile</Link>
@@ -136,14 +139,14 @@ export default function Navbar() {
   const mobileLinks = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '16px' }}>
       {role === 'ORGANIZER' && (
-        <Link href="/dashboard/organizer" style={mobileNavLink(pathname === '/dashboard/organizer')}>Dashboard</Link>
+        <Link href="/dashboard/organizer" aria-current={organizerDashboardActive ? 'page' : undefined} style={mobileNavLink(organizerDashboardActive)}>My events</Link>
       )}
       {role === 'VENDOR' && (
         <Link href="/dashboard/vendor" style={mobileNavLink(pathname === '/dashboard/vendor')}>Dashboard</Link>
       )}
-      <Link href="/events" style={mobileNavLink(pathname.startsWith('/events'))}>Browse Events</Link>
+      <Link href="/events" style={mobileNavLink(pathname.startsWith('/events'))}>{role === 'ORGANIZER' ? 'Browse events' : 'Browse Events'}</Link>
       {role === 'ORGANIZER' && (
-        <Link href="/dashboard/organizer/create-event" style={mobileNavLink(pathname === '/dashboard/organizer/create-event')}>+ New Event</Link>
+        <Link href="/dashboard/organizer/create-event" aria-current={pathname.startsWith('/dashboard/organizer/create-event') ? 'page' : undefined} style={mobileNavLink(pathname.startsWith('/dashboard/organizer/create-event'))}>Create event</Link>
       )}
       {role && (
         <Link href="/dashboard/notifications" style={{ ...mobileNavLink(pathname === '/dashboard/notifications'), display: 'inline-flex', alignItems: 'center', gap: '8px' }}><Bell size={16} /> Updates{unreadNotifications > 0 && ` (${unreadNotifications})`}</Link>
@@ -155,7 +158,7 @@ export default function Navbar() {
         </Link>
       )}
       {role === 'ORGANIZER' && (
-        <Link href="/dashboard/organizer/profile" style={mobileNavLink(pathname === '/dashboard/organizer/profile')}>Organizer Profile</Link>
+        <Link href="/dashboard/organizer/profile" aria-current={pathname.startsWith('/dashboard/organizer/profile') ? 'page' : undefined} style={mobileNavLink(pathname.startsWith('/dashboard/organizer/profile'))}>Organizer profile</Link>
       )}
       {role === 'VENDOR' && (
         <Link href="/dashboard/vendor/profile" style={mobileNavLink(pathname === '/dashboard/vendor/profile')}>Vendor Profile</Link>

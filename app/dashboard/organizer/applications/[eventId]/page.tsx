@@ -234,7 +234,16 @@ export default function ApplicationsPage() {
                   {(app.status === 'PENDING' || app.status === 'WAITLISTED') && <div className="mt-4"><label htmlFor={`decision-${app.id}`} className="ph-label">Decision note (optional)</label><textarea id={`decision-${app.id}`} className="ph-input" maxLength={500} rows={2} placeholder="Reason or next step for this vendor" value={decisionNotes[app.id] ?? app.decisionNote ?? ''} onChange={e => setDecisionNotes(previous => ({ ...previous, [app.id]: e.target.value }))} />{app.status === 'WAITLISTED' && <button type="button" disabled={Boolean(pendingId)} onClick={() => updateStatus(app.id, 'WAITLISTED')} className="ph-btn ph-btn-ghost mt-2">Save waitlist note</button>}</div>}
 
                   {/* PAYMENT SECTION */}
-                  {(app.amountDue > 0 || (app.paymentAmount || 0) > 0) && <Link href={`/payments/${app.id}`} className="mt-4 inline-block text-sm underline">View payment record</Link>}
+                  {(app.amountDue > 0 || (app.paymentAmount || 0) > 0) && (
+                    <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1.5px solid var(--border-color-soft)' }}>
+                      <p style={{ fontSize: '0.75rem', fontWeight: 700, margin: '0 0 4px' }}>Payment status: {app.paymentStatus}</p>
+                      {app.balanceDue > 0 && <p className="text-sm" style={{ margin: '0 0 8px' }}>₱{app.balanceDue.toLocaleString('en-PH')} still due</p>}
+                      <Link href={`/payments/${app.id}`} className="inline-block text-sm underline">View payment record</Link>
+                      {app.paymentStatus === 'UNPAID' && app.balanceDue > 0 && <p className="mt-2 text-sm text-[var(--text-muted)]">No payment proof submitted yet. Ask the vendor to upload it from their Vendor Dashboard.</p>}
+                      {app.paymentStatus === 'PENDING' && <p className="mt-2 text-sm text-[var(--text-muted)]">Payment proof submitted. Review it below to verify or reject the payment.</p>}
+                      {app.paymentStatus === 'REJECTED' && app.balanceDue > 0 && <p className="mt-2 text-sm text-[var(--text-muted)]">Payment proof was rejected. The vendor can upload it again from their Vendor Dashboard.</p>}
+                    </div>
+                  )}
                   {app.paymentProof && (
                     <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1.5px solid var(--border-color-soft)' }}>
                       <p style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', margin: '0 0 8px', display: 'flex', alignItems: 'center', gap: '4px' }}>
